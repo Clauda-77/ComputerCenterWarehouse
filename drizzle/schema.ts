@@ -93,6 +93,90 @@ export const inventoryBalances = mysqlTable("inventoryBalances", {
   index("inventory_balance_warehouse_idx").on(table.warehouseId),
 ]);
 
+
+
+export const inventoryCountStatuses = [
+  "draft",
+  "pending_review",
+  "approved",
+  "rejected",
+  "cancelled",
+] as const;
+
+export const inventoryCounts = mysqlTable(
+  "inventoryCounts",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    warehouseId: int("warehouseId")
+      .notNull()
+      .references(() => warehouses.id),
+    countDate: timestamp("countDate").notNull(),
+    status: mysqlEnum("status", inventoryCountStatuses)
+      .default("draft")
+      .notNull(),
+    notes: text("notes"),
+    createdBy: int("createdBy")
+      .notNull()
+      .references(() => users.id),
+    reviewedBy: int("reviewedBy").references(() => users.id),
+    approvedBy: int("approvedBy").references(() => users.id),
+    reviewedAt: timestamp("reviewedAt"),
+    approvedAt: timestamp("approvedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt")
+      .defaultNow()
+      .onUpdateNow()
+      .notNull(),
+  },
+  table => [
+    index("inventory_counts_warehouse_idx").on(table.warehouseId),
+    index("inventory_counts_date_idx").on(table.countDate),
+    index("inventory_counts_status_idx").on(table.status),
+  ]
+);
+
+export const inventoryCountItems = mysqlTable(
+  "inventoryCountItems",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    countId: int("countId")
+      .notNull()
+      .references(() => inventoryCounts.id),
+    materialId: int("materialId")
+      .notNull()
+      .references(() => materials.id),
+    bookQuantity: decimal("bookQuantity", {
+      precision: 15,
+      scale: 3,
+    })
+      .default("0")
+      .notNull(),
+    actualQuantity: decimal("actualQuantity", {
+      precision: 15,
+      scale: 3,
+    })
+      .default("0")
+      .notNull(),
+    differenceQuantity: decimal("differenceQuantity", {
+      precision: 15,
+      scale: 3,
+    })
+      .default("0")
+      .notNull(),
+    notes: text("notes"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    uniqueIndex("inventory_count_material_uq").on(
+      table.countId,
+      table.materialId
+    ),
+    index("inventory_count_items_count_idx").on(table.countId),
+    index("inventory_count_items_material_idx").on(table.materialId),
+  ]
+);
+
+
 export const memos = mysqlTable("memos", {
   id: int("id").autoincrement().primaryKey(),
   type: mysqlEnum("type", ["inbound", "outbound"]).notNull(),
@@ -225,3 +309,6 @@ export const memoReconciliations = mysqlTable("memoReconciliations", {
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
+
+export type InventoryCount = typeof inventoryCounts.$inferSelect;
+export type InventoryCountItem = typeof inventoryCountItems.$inferSelect;
