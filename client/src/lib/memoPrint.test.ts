@@ -45,9 +45,9 @@ describe("معاينة وطباعة المذكرات الرسمية", () => {
     expect(html).toContain("القيمة ل.س");
     expect(html).not.toContain("السعر الإفرادي");
     expect(html).not.toContain("رقم بطاقة<br/>المواد");
-    expect(html).toContain("فقط كمية وقدرها ....................................................... وقيمتها مبلغ ....................................................");
-    expect(html).toContain(`تم استلام المواد المبينة أعلاه وفقاً للمواصفات المحددة في ........................................ رقم&nbsp;&nbsp;(INV-55)&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${invoiceDate}`);
-    expect(html).toContain("ويجري استلامها في .................................... وتم تسجيلها في بطاقات المستودع المشار إليها");
+    expect(html).toContain("فقط كمية وقدرها بندان لا غير وقيمتها مبلغ خمسة ليرة سورية جديدة");
+    expect(html).toContain(`تم استلام المواد المبينة أعلاه وفقاً للمواصفات المحددة في الفاتورة رقم&nbsp;&nbsp;(INV-55)&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${invoiceDate}`);
+    expect(html).toContain("ويجري استلامها في المستودع وتم تسجيلها في بطاقات المستودع المشار إليها");
     expect(html).toContain("أمين المستودع المستلم");
     expect(html).toContain('class="storekeeper" style="text-align:right;direction:rtl"><p>أمين المستودع المستلم');
     expect(html).toContain("المسلم");
@@ -62,7 +62,7 @@ describe("معاينة وطباعة المذكرات الرسمية", () => {
     vi.unstubAllGlobals();
   });
 
-  it("يثبت 11 صف مادة ثم صف مجموع السعر والقيمة في المرتبة 12", () => {
+  it("يثبت 11 صف مادة ثم صف مجموع القيمة فقط في المرتبة 12", () => {
     const write = vi.fn();
     const page = { document: { open: vi.fn(), write, close: vi.fn() }, focus: vi.fn() } as unknown as Window;
     vi.stubGlobal("window", { open: vi.fn(() => page) });
@@ -110,8 +110,11 @@ describe("معاينة وطباعة المذكرات الرسمية", () => {
       match => match[0]
     );
     expect(totalRows).toHaveLength(2);
-    expect(totalRows[0].match(/<span>2<\/span><span>2<\/span>/g)).toHaveLength(2);
-    expect(totalRows[1].match(/<span>2<\/span>/g)).toHaveLength(2);
+    expect(totalRows[0].match(/<span>2<\/span><span>2<\/span>/g)).toHaveLength(1);
+    expect(totalRows[1].match(/<span>2<\/span>/g)).toHaveLength(1);
+    for (const totalRow of totalRows) {
+      expect(totalRow).toContain(`<td class="price-grid-cell price-grid-6"><div>${"<span></span>".repeat(6)}</div></td>`);
+    }
     expect(html).toContain('.memo-sheet{display:flex!important;flex-direction:column}');
     expect(html).toContain('.memo-sheet:not(.transfer-memo)>.official-table{flex:1 1 auto;min-height:0}');
     vi.unstubAllGlobals();

@@ -46,6 +46,87 @@ const escapeHtml = (value: unknown) =>
   );
 const dateValue = (value: Date | string | null | undefined) =>
   value ? new Date(value).toLocaleDateString("ar-SY") : "";
+
+const arabicUnits = [
+  "صفر",
+  "واحد",
+  "اثنان",
+  "ثلاثة",
+  "أربعة",
+  "خمسة",
+  "ستة",
+  "سبعة",
+  "ثمانية",
+  "تسعة",
+  "عشرة",
+  "أحد عشر",
+  "اثنا عشر",
+  "ثلاثة عشر",
+  "أربعة عشر",
+  "خمسة عشر",
+  "ستة عشر",
+  "سبعة عشر",
+  "ثمانية عشر",
+  "تسعة عشر",
+];
+const arabicTens = [
+  "",
+  "",
+  "عشرون",
+  "ثلاثون",
+  "أربعون",
+  "خمسون",
+  "ستون",
+  "سبعون",
+  "ثمانون",
+  "تسعون",
+];
+const arabicHundreds = [
+  "",
+  "مائة",
+  "مئتان",
+  "ثلاثمائة",
+  "أربعمائة",
+  "خمسمائة",
+  "ستمائة",
+  "سبعمائة",
+  "ثمانمائة",
+  "تسعمائة",
+];
+
+const arabicUnderThousand = (value: number): string => {
+  if (value < 20) return arabicUnits[value];
+  if (value < 100) {
+    const ones = value % 10;
+    return ones ? `${arabicUnits[ones]} و${arabicTens[Math.floor(value / 10)]}` : arabicTens[value / 10];
+  }
+  const hundreds = Math.floor(value / 100);
+  const remainder = value % 100;
+  return remainder ? `${arabicHundreds[hundreds]} و${arabicUnderThousand(remainder)}` : arabicHundreds[hundreds];
+};
+
+const arabicNumberWords = (value: number): string => {
+  if (!Number.isFinite(value)) return "";
+  const integer = Math.max(0, Math.trunc(value));
+  if (integer < 1000) return arabicUnderThousand(integer);
+
+  const thousands = Math.floor(integer / 1000);
+  const remainder = integer % 1000;
+  let thousandsText: string;
+  if (thousands === 1) thousandsText = "ألف";
+  else if (thousands === 2) thousandsText = "ألفان";
+  else if (thousands < 11) thousandsText = `${arabicUnderThousand(thousands)} آلاف`;
+  else thousandsText = `${arabicNumberWords(thousands)} ألف`;
+  return remainder ? `${thousandsText} و${arabicUnderThousand(remainder)}` : thousandsText;
+};
+
+const itemCountWords = (count: number): string => {
+  if (count === 1) return "بند واحد لا غير";
+  if (count === 2) return "بندان لا غير";
+  if (count >= 3 && count <= 10) return `${arabicUnderThousand(count)} بنود لا غير`;
+  return `${arabicNumberWords(count)} بندًا لا غير`;
+};
+
 const resolvePrintClassification = (memo: PrintableMemo) => {
   const detected = classifyMemo(memo);
   if (memo.classification) return memo.classification;
@@ -116,6 +197,12 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
   const transferPartyName = memo.partyName?.trim()
     ? escapeHtml(memo.partyName)
     : "        ";
+  const totalValue = memo.items.reduce(
+    (sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0),
+    0
+  );
+  const purchaseItemCountText = itemCountWords(memo.items.length);
+  const purchaseTotalText = `${arabicNumberWords(totalValue)} ليرة سورية جديدة`;
   // const orderDate = dateValue(memo.orderDate);
 
   // const renderRows = (items: MemoPrintItem[], offset: number) => items.map((item, index) => {
@@ -172,18 +259,28 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
 
   const renderPriceGridCell = (
     value: string | number | null | undefined,
-    cellCount: 6 | 8
+    cellCount: 6 | 8,
+    reservedCellCount: 0 | 2 = 0
   ) => {
     const formattedValue =
       value === "" || value === null || value === undefined
         ? ""
         : formatPrintNumber(value);
-    const valueCharacters = Array.from(String(formattedValue))
-      .slice(-cellCount)
-      .reverse();
+    // Receipt grids leave the two rightmost qirsh cells blank. Render only
+    // whole pounds here; retain the original amounts for financial calculations.
+    const gridValue = reservedCellCount
+      ? formattedValue.split(/[.٫]/)[0]
+      : formattedValue;
+    const availableCellCount = cellCount - reservedCellCount;
+    const valueCharacters = Array.from(gridValue).reverse();
+    if (reservedCellCount && valueCharacters.length > availableCellCount) {
+      // Never drop leading digits when an amount exceeds the printed boxes.
+      const reservedCells = "<span></span>".repeat(reservedCellCount);
+      return `<td class="price-grid-cell price-grid-${cellCount}"><div>${reservedCells}<span style="grid-column:span ${availableCellCount};direction:ltr;white-space:nowrap">${escapeHtml(gridValue)}</span></div></td>`;
+    }
     const cells = Array.from(
       { length: cellCount },
-      (_, index) => `<span>${escapeHtml(valueCharacters[index] || "")}</span>`
+      (_, index) => `<span>${escapeHtml(index < reservedCellCount ? "" : valueCharacters[index - reservedCellCount] || "")}</span>`
     ).join("");
     return `<td class="price-grid-cell price-grid-${cellCount}"><div>${cells}</div></td>`;
   };
@@ -261,9 +358,9 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
       const description = item.notes?.trim() || item.description || "";
       const generalNotes =
         offset === 0 && index === 0 ? generalMemoNotes : "";
-      return `<tr><td>${offset + index + 1}</td><td>${escapeHtml(displayCode(item.code))}</td><td class="item-name">${escapeHtml(item.name)}</td><td>${escapeHtml(description)}</td><td>${escapeHtml(item.unit)}</td><td>${escapeHtml(formatPrintNumber(item.quantity))}</td>${renderPriceGridCell(item.unitPrice, 6)}${renderPriceGridCell(lineTotal || "", 8)}<td>${escapeHtml(item.cardNumber || "")}</td><td>${escapeHtml(generalNotes)}</td></tr>`;
+      return `<tr><td>${offset + index + 1}</td><td>${escapeHtml(displayCode(item.code))}</td><td class="item-name">${escapeHtml(item.name)}</td><td>${escapeHtml(description)}</td><td>${escapeHtml(item.unit)}</td><td>${escapeHtml(formatPrintNumber(item.quantity))}</td>${renderPriceGridCell(item.unitPrice, 6, 2)}${renderPriceGridCell(lineTotal || "", 8, 2)}<td>${escapeHtml(item.cardNumber || "")}</td><td>${escapeHtml(generalNotes)}</td></tr>`;
     }).join("") +
-    `<tr class="memo-total-row" style="font-weight:700"><td colspan="6">المجموع</td>${renderPriceGridCell(items.reduce((sum, item) => sum + Number(item.unitPrice || 0), 0) || "", 6)}${renderPriceGridCell(items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0) || "", 8)}<td colspan="2"></td></tr>`;
+    `<tr class="memo-total-row" style="font-weight:700"><td colspan="6">المجموع</td>${renderPriceGridCell("", 6, 2)}${renderPriceGridCell(items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0) || "", 8, 2)}<td colspan="2"></td></tr>`;
 
   const renderDeliveryRows = (items: MemoPrintItem[], offset: number) =>
     Array.from({ length: 11 }, (_, index) => {
@@ -282,9 +379,9 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
       return `<table class="official-table delivery-table"><colgroup><col style="width:5%"/><col style="width:8%"/><col style="width:14%"/><col style="width:15%"/><col style="width:7%"/><col style="width:8%"/><col style="width:11%"/><col style="width:10%"/><col style="width:10%"/><col style="width:12%"/></colgroup><thead><tr><th rowspan="2">الرقم<br/>المتسلسل</th><th colspan="3">المادة</th><th rowspan="2">الوحدة</th><th colspan="2">الكمية المسلمة</th><th rowspan="2">جهة الاستعمال</th><th rowspan="2">رقم بطاقة</th><th rowspan="2">ملاحظات</th></tr><tr><th>رمزها</th><th>اسمها</th><th>أوصافها</th><th>رقماً</th><th>كتابةً</th></tr></thead><tbody>${body}</tbody></table>`;
     }
     const columns = showPrices
-      ? '<col style="width:7%"/><col style="width:7%"/><col style="width:18%"/><col style="width:14%"/><col style="width:7%"/><col style="width:9%"/>' +
-        '<col style="width:9%"/><col style="width:9%"/>' +
-        '<col style="width:9%"/><col style="width:11%"/>'
+      ? '<col style="width:7%"/><col style="width:6%"/><col style="width:15%"/><col style="width:12%"/><col style="width:6%"/><col style="width:8%"/>' +
+        '<col style="width:12%"/><col style="width:16%"/>' +
+        '<col style="width:8%"/><col style="width:10%"/>'
       : '<col style="width:7%"/><col style="width:7%"/><col style="width:22%"/><col style="width:16%"/><col style="width:7%"/><col style="width:10%"/><col style="width:12%"/><col style="width:19%"/>';
     const priceHeaders = showPrices
       ? isPurchase
@@ -294,7 +391,7 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
     const body = showPrices
       ? renderPurchaseRows(items, offset)
       : renderRows(items, offset) || '<tr><td colspan="8">&nbsp;</td></tr>';
-    return `<table class="official-table"><colgroup>${columns}</colgroup><thead><tr><th rowspan="2" class="serial-column-title">الرقم<br/>المتسلسل</th><th colspan="4">المادة</th><th rowspan="2">${quantityTitle}</th>${priceHeaders}<th rowspan="2">${isPurchase ? "رقم البطاقة" : "رقم بطاقة<br/>المواد"}</th><th rowspan="2">ملاحظات</th></tr><tr><th>رمزها</th><th>اسمها</th><th>أوصافها</th><th>وحدتها</th></tr></thead><tbody>${body}</tbody></table>`;
+    return `<table class="official-table${isPurchase ? " purchase-table" : ""}"><colgroup>${columns}</colgroup><thead><tr><th rowspan="2" class="serial-column-title">الرقم<br/>المتسلسل</th><th colspan="4">المادة</th><th rowspan="2">${quantityTitle}</th>${priceHeaders}<th rowspan="2">${isPurchase ? "رقم البطاقة" : "رقم بطاقة<br/>المواد"}</th><th rowspan="2">ملاحظات</th></tr><tr><th>رمزها</th><th>اسمها</th><th>أوصافها</th><th>وحدتها</th></tr></thead><tbody>${body}</tbody></table>`;
   };
 
   const pageSerialNumber = (pageIndex: number) => {
@@ -330,7 +427,7 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
       : isEntry
       ? `<footer class="memo-footer entry-footer" style="font-size:15px;line-height:1.6"><p style="margin:2mm 0">فقط كمية وقدرها ....................................................... وقيمتها مبلغ ....................................................</p><p style="margin:2mm 0">تم استلام المواد المبينة أعلاه وفقاً للمواصفات المحددة في ........................................ رقم&nbsp;&nbsp;(${entryInvoiceNumber})&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${entryInvoiceDate}</p><p style="margin:2mm 0">وتم تسجيلها في بطاقات المستودع المشار إليها</p><section class="signature-area entry-signature-area" style="grid-template-columns:1fr 1fr;direction:ltr;gap:0;margin:8mm auto 0;width:64%"><div class="storekeeper" style="text-align:right;direction:rtl"><p>أمين المستودع</p><p>الاسم:</p><p>التوقيع:</p></div><div class="recipient" style="text-align:right;direction:rtl"><p>المسلم</p><p>الاسم:</p><p>التوقيع:</p></div></section></footer>`
       : isPurchase
-      ? `<footer class="memo-footer purchase-footer" style="font-size:15px;line-height:1.6"><p style="margin:2mm 0">فقط كمية وقدرها ....................................................... وقيمتها مبلغ ....................................................</p><p style="margin:2mm 0">تم استلام المواد المبينة أعلاه وفقاً للمواصفات المحددة في ........................................ رقم&nbsp;&nbsp;(${purchaseInvoiceNumber})&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${purchaseInvoiceDate}</p><p style="margin:2mm 0">ويجري استلامها في .................................... وتم تسجيلها في بطاقات المستودع المشار إليها</p><section class="signature-area purchase-signature-area" style="grid-template-columns:1fr 1fr;direction:ltr;gap:0;margin:8mm auto 0;width:64%"><div class="storekeeper" style="text-align:right;direction:rtl"><p>أمين المستودع المستلم</p><p>الاسم:</p><p>التوقيع:</p></div><div class="recipient" style="text-align:right;direction:rtl"><p>المسلم</p><p>الاسم:</p><p>التوقيع:</p></div></section></footer>`
+      ? `<footer class="memo-footer purchase-footer" style="font-size:15px;line-height:1.6"><p style="margin:2mm 0">فقط كمية وقدرها ${escapeHtml(purchaseItemCountText)} وقيمتها مبلغ ${escapeHtml(purchaseTotalText)}</p><p style="margin:2mm 0">تم استلام المواد المبينة أعلاه وفقاً للمواصفات المحددة في الفاتورة رقم&nbsp;&nbsp;(${purchaseInvoiceNumber})&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${purchaseInvoiceDate}</p><p style="margin:2mm 0">ويجري استلامها في المستودع وتم تسجيلها في بطاقات المستودع المشار إليها</p><section class="signature-area purchase-signature-area" style="grid-template-columns:1fr 1fr;direction:ltr;gap:0;margin:8mm auto 0;width:64%"><div class="storekeeper" style="text-align:right;direction:rtl"><p>أمين المستودع المستلم</p><p>الاسم:</p><p>التوقيع:</p></div><div class="recipient" style="text-align:right;direction:rtl"><p>المسلم</p><p>الاسم:</p><p>التوقيع:</p></div></section></footer>`
       : `<footer class="memo-footer"><div class="total-line"><strong>قيمة مجموعها :</strong><span>${showPrices ? escapeHtml(formatPrintNumber(memo.items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0) || "")) : ""}</span></div><p>${footerAction} :</p><p>تم تسجيل المواد المبينة أعلاه في بطاقات المستودع أصولاً</p><p>وتم تسجيلها في بطاقات المستودع أصولاً</p><section class="signature-area"><div class="storekeeper"><p>أمين المستودع</p><p>الاسم :</p><p>التوقيع :</p></div><div class="recipient"><p>${recipientLabel} :</p><p>الاسم :</p><p>الوظيفة :</p><p>التوقيع :</p></div></section></footer>`;
 
   const rowsPerPage = MEMO_PRINT_ROWS_PER_PAGE;
@@ -357,8 +454,17 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
     })
     .join("");
 
+  // Widen only receipt tables, then shift the wider screen preview slightly
+  // toward the page center because the sheet has intentionally asymmetric padding.
+  // The 12% / 16% financial columns give all 6 / 8 digit boxes equal width.
+  const purchaseTableStyles = isPurchase
+    ? `.purchase-table{width:calc(100% + 16mm);margin-inline:-8mm;position:relative;left:-6mm}
+       @media print{.purchase-table{width:calc(100% + 4mm);margin-inline:-2mm;left:0}}`
+    : "";
+
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/><title>${title}</title><style>
     @page{size:A4 ${isTransfer ? "landscape" : "portrait"};margin:7mm}*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#e7edf1;color:#000}body{font-family:"Times New Roman",Tahoma,Arial,sans-serif}.preview-toolbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 18px;background:#163c5b;color:#fff;font-family:Tahoma,Arial,sans-serif;box-shadow:0 2px 8px #0003}.preview-toolbar strong{font-size:14px}.preview-toolbar span{margin-right:9px;font-size:12px;color:#d6ecfa}.preview-actions{display:flex;align-items:center;gap:8px}.preview-actions button{cursor:pointer;border:1px solid #9fd9f6;border-radius:5px;padding:8px 15px;background:#fff;color:#07518e;font-weight:700}.preview-page-controls{display:flex;align-items:center;gap:6px}.preview-page-controls span{min-width:82px;text-align:center;font-size:12px}.preview-page-controls button:disabled{cursor:not-allowed;opacity:.45}.preview-actions .print-now{background:#0a7aba;color:#fff;border-color:#0a7aba}.memo-sheet{page-break-after:always;break-after:page;width:${pageWidth};min-height:${pageHeight};margin:18px auto;background:#fff;padding:16mm 13mm 14mm 24mm;box-shadow:0 1px 5px #0004;font-size:15px;line-height:1.8}.memo-sheet:last-of-type{page-break-after:auto;break-after:auto}.memo-sheet{break-inside:avoid;page-break-inside:avoid}.memo-header{display:grid;grid-template-columns:1fr 1.1fr 1fr;align-items:start;padding-left:10mm}.government{font-size:23px;font-weight:700;line-height:1.45;text-align:right}.government-lines{display:inline-block;text-align:center}.government-lines span{display:block;font-size:18px;text-align:center}.memo-title{text-align:center;padding-top:13px}.memo-title h1{margin:0;font-size:26px;line-height:1.3}.memo-title p{margin:5px 0 0;font-size:15px}.memo-meta{text-align:left;font-size:17px;line-height:1.85}.memo-meta p{margin:0}.delivery-meta{text-align:right;direction:rtl}.memo-intro{margin:23px 0 5px;text-align:center;font-size:18px}.transfer-intro{text-align:right;line-height:1.7}.transfer-signatures{display:grid;grid-template-columns:1fr 1fr;gap:20mm 25mm;margin-top:18mm;font-size:15px}.transfer-signatures>div{min-height:28mm;text-align:center}.transfer-signatures>div:nth-child(2),.transfer-signatures>div:nth-child(4){text-align:right}.transfer-footer{font-size:15px;line-height:1.8}.memo-reference{margin:0 0 21px;text-align:center;font-size:17px;line-height:1.9}.delivery-table th,.delivery-table td{padding:2px 1px}.delivery-footer{font-size:14px;line-height:1.55}.delivery-footer p{margin:2mm 0}.delivery-condition,.delivery-stock-note{text-align:right}.delivery-reference-number{font-weight:700}.delivery-recipient{position:relative;left:-10%;width:48%;margin:5mm auto 2mm 0;text-align:right;direction:rtl;line-height:1.4}.delivery-storekeeper{position:relative;left:-10%;width:48%;margin:2mm auto 0 0;text-align:right;direction:rtl;line-height:1.4}.delivery-divider{height:0;border:0;border-top:1px solid #000;margin:1mm 0 2mm}.official-table{width:100%;border-collapse:collapse;table-layout:fixed}.official-table th,.official-table td{border:1px solid #000;text-align:center;vertical-align:middle;padding:3px}.official-table thead{display:table-header-group}.official-table tr{break-inside:avoid;page-break-inside:avoid}.official-table th{font-size:15px;font-weight:700;line-height:1.25}.official-table td{height:25px;font-size:14px}.price-grid-cell{padding:0!important}.price-grid-cell>div{display:grid;direction:rtl;width:100%;height:100%}.price-grid-6>div{grid-template-columns:repeat(6,1fr)}.price-grid-8>div{grid-template-columns:repeat(8,1fr)}.price-grid-cell span{display:flex;align-items:center;justify-content:center;min-height:100%;border-left:1px solid #000;padding:3px 1px}.price-grid-cell span:last-child{border-left:0}.official-table .item-name{text-align:right;font-weight:700}.transfer-table{font-size:12px;direction:rtl}.transfer-table th,.transfer-table td{padding:2px 1px}.transfer-table .transfer-name,.transfer-table .transfer-material-name{font-weight:700;text-align:center}.transfer-table th{vertical-align:middle}.transfer-table th{font-size:11px;line-height:1.1}.transfer-table td{height:23px;font-size:11px}.transfer-table .item-name{text-align:center}.transfer-table th.serial-column-title{width:10%;padding:2px 1px;white-space:normal}.official-table th.serial-column-title span{display:inline-block;white-space:nowrap;line-height:1.15;direction:rtl}.memo-footer{font-size:17px;line-height:2}.memo-footer p{margin:6px 0}.total-line{display:flex;justify-content:center;gap:12px;margin:9mm 0 13mm}.signature-area{display:grid;grid-template-columns:1fr 1fr;gap:90px;margin-top:46mm;font-weight:700}.signature-area p{margin:7px 0}.storekeeper{text-align:center}.recipient{text-align:right}@media print{.preview-page-controls{display:none!important}.memo-sheet{display:flex!important;flex-direction:column}html,body{background:#fff}.preview-toolbar{display:none}.memo-sheet{width:auto;height:${printPageHeight};min-height:${printPageHeight};margin:0;padding:2mm 3mm;box-shadow:none;font-size:12px;line-height:1.25}.memo-sheet:not(.transfer-memo)>.official-table{flex:1 1 auto;min-height:0}.memo-header{padding-left:4mm}.government{font-size:17px}.government-lines span{font-size:13px}.memo-title{padding-top:2px}.memo-title h1{font-size:21px}.memo-title p{margin:2px 0 0;font-size:12px}.memo-meta{font-size:12px;line-height:1.45}.memo-intro{margin:5px 0 2px;font-size:12px}.memo-reference{margin:0 0 5px;font-size:11px;line-height:1.35}.delivery-footer{font-size:11px;line-height:1.35}.delivery-footer p{margin:1mm 0}.delivery-recipient,.delivery-storekeeper{margin-top:2mm;margin-bottom:1mm}.official-table th,.official-table td{border-color:#000!important;padding:1px}.official-table th{font-size:10px;line-height:1.05}.official-table td{height:17px;font-size:10px;line-height:1.05}.price-grid-cell span{padding:1px}.transfer-table th,.transfer-table td{font-size:8px;padding:1px}.transfer-table td{height:16px}.transfer-signatures{gap:3mm 6mm;margin-top:3mm!important;font-size:9px}.transfer-memo .transfer-signature-row{gap:3mm!important}.transfer-memo .transfer-signature-row>div{min-height:12mm!important}.transfer-footer{font-size:9px}.memo-footer{font-size:14px;line-height:1.45}.total-line{margin:4mm 0 6mm}.signature-area{margin-top:28mm}}
+  ${purchaseTableStyles}
   .delivery-recipient,.delivery-storekeeper{direction:rtl;text-align:right}</style></head><body>
   <header class="preview-toolbar"><div><strong>معاينة قبل الطباعة — ${title}</strong><span>كل صفحة تحتوي على 11 بندًا. تنقّل بين الصفحات ثم اضغط «إرسال إلى الطابعة».</span></div><div class="preview-actions"><div class="preview-page-controls"><button id="previous-page" type="button">السابق</button><span id="page-indicator">صفحة 1 من ${pageItems.length}</span><button id="next-page" type="button">التالي</button></div><button id="close-preview" type="button">إغلاق</button><button id="print-now" class="print-now" type="button">إرسال إلى الطابعة</button></div></header>
   ${pages}
