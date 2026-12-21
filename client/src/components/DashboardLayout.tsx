@@ -998,7 +998,7 @@ const menuItems: NavItem[] = [
       },
       {
         icon: ClipboardList,
-        label: "الجرد السنوي والتسويات",
+        label: "الجرد اليدوي ",
         path: "/inventory-counts",
         roles: ["warehouse_keeper", "reviewer", "admin"],
       },

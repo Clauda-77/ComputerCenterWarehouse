@@ -440,7 +440,7 @@ describe("بطاقة المادة", () => {
 
   it("يعرض حركة الجرد كرَصيد مدور وليس كمذكرة تسوية", () => {
     const rows = buildMaterialCardRows([
-      { memoNumber: null, memoDate: "2026-04-12", occurredAt: "2026-04-12", movementType: "inventory_count", quantityIn: "1", quantityOut: "0", partyName: null, notes: null },
+      { memoNumber: null, memoDate: "2026-04-12", occurredAt: "2026-04-12", movementType: "opening", quantityIn: "1", quantityOut: "0", partyName: null, notes: null },
     ], 10, undefined, undefined, 2026, 10);
 
     expect(rows).toHaveLength(1);

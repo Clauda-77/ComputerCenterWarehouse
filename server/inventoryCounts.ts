@@ -488,7 +488,7 @@ export async function approveInventoryCount(countId: number, approvedBy: number)
           memoId: null,
           memoItemId: null,
           // الجرد ليس مذكرة تسوية؛ يظهر في بطاقة المادة كرصيد مدور.
-          movementType: "inventory_count",
+         movementType: "opening",
           quantityIn: difference > 0 ? difference.toFixed(3) : "0.000",
           quantityOut: difference < 0 ? Math.abs(difference).toFixed(3) : "0.000",
           occurredAt: count.countDate,
