@@ -3206,6 +3206,7 @@ import {
   memoSerialRangesOverlap,
   nextAvailableMemoSerial,
 } from "../shared/memoSerial";
+import { classifyMemo } from "../shared/memoClassification";
 import { ENV } from "./_core/env";
 import {
   groupMaterialsByCode,
@@ -5254,10 +5255,23 @@ export async function createMemo(input: {
           eq(memos.memoNumber, memoNumber)
         )
       );
-    if (sameNumberRows.length > 0)
-      throw new Error(
-        `رقم المذكرة ${memoNumber} مستخدم مسبقًا في المجلد ${folderNumber} لمذكرة ${input.type === "inbound" ? "إدخال" : "تسليم"} أخرى. اختر رقمًا آخر أو حدّث النموذج ليقترح الرقم الحر التالي.`
-      );
+    // if (sameNumberRows.length > 0)
+    //   throw new Error(
+    //     `رقم المذكرة ${memoNumber} مستخدم مسبقًا في المجلد ${folderNumber} لمذكرة ${input.type === "inbound" ? "إدخال" : "تسليم"} أخرى. اختر رقمًا آخر أو حدّث النموذج ليقترح الرقم الحر التالي.`
+    //   );
+
+    const sameClassificationRows = sameNumberRows.filter(row =>
+  classifyMemo({
+    type: row.type,
+    notes: row.notes,
+    classification: undefined,
+  }) === input.classification
+);
+
+if (sameClassificationRows.length > 0)
+  throw new Error(
+    `رقم المذكرة ${memoNumber} مستخدم مسبقًا في المجلد ${folderNumber} لنوع المذكرة نفسه. اختر رقمًا آخر أو حدّث النموذج ليقترح الرقم الحر التالي.`
+  );
     {
       const previousRows = await tx
         .select({

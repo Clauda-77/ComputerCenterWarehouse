@@ -518,11 +518,17 @@ export const memos = mysqlTable("memos", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, table => [
-  uniqueIndex("memos_type_folder_number_uq").on(table.type, table.folderNumber, table.memoNumber),
-  index("memos_status_idx").on(table.status),
-  index("memos_date_idx").on(table.memoDate),
-  index("memos_party_idx").on(table.partyId),
-  index("memos_related_idx").on(table.relatedMemoId),
+
+  index("memos_type_folder_number_idx").on(
+  table.type,
+  table.folderNumber,
+  table.memoNumber
+),
+//   uniqueIndex("memos_type_folder_number_uq").on(table.type, table.folderNumber, table.memoNumber),
+//   index("memos_status_idx").on(table.status),
+//   index("memos_date_idx").on(table.memoDate),
+//   index("memos_party_idx").on(table.partyId),
+//   index("memos_related_idx").on(table.relatedMemoId),
 ]);
 
 export const memoItems = mysqlTable("memoItems", {
