@@ -1,5 +1,6 @@
 import XLSXModule from "xlsx";
 import { describe, expect, it } from "vitest";
+import { validateFinanceMemoRegisterImport } from "./financeMemoRegister";
 import { parseFinancialFile, validateFinancialWorkbook } from "./financialImport";
 
 const XLSX = (XLSXModule as unknown as { default?: typeof XLSXModule }).default ?? XLSXModule;
@@ -274,5 +275,52 @@ describe("financial import formats", () => {
     expect(csvValidation.isValid).toBe(true);
     expect(csvValidation.format).toBe("csv");
     expect(csvValidation.totalRows).toBe(2);
+  });
+});
+
+describe("official finance memo-list imports", () => {
+  const officialHeader = ["التسلسل", "رقم المذكرة", "تاريخها", "التسلسل", "رقم المذكرة", "تاريخها"];
+  const officialRows = [
+    ["١", "FIN-2026-10", "01/05/2026", "٢", "FIN-2026-11", "02/05/2026"],
+  ];
+
+  it("reads Word tables with two side-by-side sets of serial, memo number, and date", async () => {
+    const result = await validateFinanceMemoRegisterImport(
+      docxBase64([officialHeader, ...officialRows], "كشف المذكرات المالية"),
+      "official-list.docx",
+    );
+
+    expect(result.isValid).toBe(true);
+    expect(result.totalRows).toBe(1);
+    expect(result.validRows).toBe(2);
+    expect(result.errors).toEqual([]);
+    expect(result.sample.map(row => [row.serialNumber, row.memoNumber, row.memoDate.toISOString().slice(0, 10)])).toEqual([
+      ["1", "FIN-2026-10", "2026-05-01"],
+      ["2", "FIN-2026-11", "2026-05-02"],
+    ]);
+  });
+
+  it("reads the same official list from Excel with duplicate column headings", async () => {
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([officialHeader, ...officialRows]), "كشف");
+    const result = await validateFinanceMemoRegisterImport(
+      XLSX.write(workbook, { type: "base64", bookType: "xlsx" }),
+      "official-list.xlsx",
+    );
+
+    expect(result.isValid).toBe(true);
+    expect(result.validRows).toBe(2);
+    expect(result.sample.map(row => row.memoNumber)).toEqual(["FIN-2026-10", "FIN-2026-11"]);
+  });
+
+  it("rejects an official-list row with an invalid date instead of silently importing it", async () => {
+    const result = await validateFinanceMemoRegisterImport(
+      docxBase64([["رقم المذكرة", "تاريخها"], ["FIN-1", "31/02/2026"]]),
+      "bad-list.docx",
+    );
+
+    expect(result.isValid).toBe(false);
+    expect(result.validRows).toBe(0);
+    expect(result.errors[0]).toContain("غير صالح");
   });
 });
