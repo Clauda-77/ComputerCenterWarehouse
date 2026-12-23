@@ -2779,6 +2779,15 @@ export const appRouter = router({
         assertPreviewAllowed(ctx);
         return warehouseDb.listWarehouses(input?.search, input?.limit);
       }),
+    transferDestinations: dataEntryProcedure.query(async () =>
+      (await warehouseDb.listWarehouses("", 500)).filter(row => row.isActive)
+    ),
+    previewTransferDestinations: publicProcedure.query(({ ctx }) => {
+      assertPreviewAllowed(ctx);
+      return warehouseDb.listWarehouses("", 500).then(rows =>
+        rows.filter(row => row.isActive)
+      );
+    }),
     listParties: protectedProcedure
       .input(
         z
@@ -3000,6 +3009,7 @@ export const appRouter = router({
           memoNumber: z.string().trim().min(1).max(64),
           warehouseId: z.number().int().positive(),
           partyId: z.number().int().positive().optional(),
+          destinationWarehouseId: z.number().int().positive().optional(),
           folderNumber: z.string().trim().max(64).optional(),
           orderNumber: z.string().trim().max(128).optional(),
           orderDate: z.date().optional(),
@@ -3079,6 +3089,7 @@ export const appRouter = router({
           memoNumber: z.string().trim().min(1).max(64),
           warehouseId: z.number().int().positive(),
           partyId: z.number().int().positive().optional(),
+          destinationWarehouseId: z.number().int().positive().optional(),
           folderNumber: z.string().trim().max(64).optional(),
           orderNumber: z.string().trim().max(128).optional(),
           orderDate: z.date().optional(),

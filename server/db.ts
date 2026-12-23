@@ -3185,6 +3185,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
+import { alias } from "drizzle-orm/mysql-core";
 import {
   InsertUser,
   adminAuditLogs,
@@ -4911,6 +4912,9 @@ const legacyMemoClassification = (
 export async function listMemos(type: "inbound" | "outbound", limit = 60) {
   const db = await getDb();
   if (!db) return [];
+  const destinationWarehouse = alias(warehouses, "destinationWarehouse");
+  const sourceMemo = alias(memos, "sourceMemo");
+  const sourceWarehouse = alias(warehouses, "sourceWarehouse");
   const rows = await db
     .select({
       id: memos.id,
@@ -4927,12 +4931,16 @@ export async function listMemos(type: "inbound" | "outbound", limit = 60) {
       invoiceNumber: memos.invoiceNumber,
       referenceNumber: memos.referenceNumber,
       warehouseId: memos.warehouseId,
-      partyName: parties.name,
+      destinationWarehouseId: memos.destinationWarehouseId,
+      partyName: sql<string | null>`coalesce(${parties.name}, ${destinationWarehouse.name}, ${sourceWarehouse.name})`,
       partyType: parties.type,
       warehouseName: warehouses.name,
     })
     .from(memos)
     .leftJoin(parties, eq(memos.partyId, parties.id))
+    .leftJoin(destinationWarehouse, eq(memos.destinationWarehouseId, destinationWarehouse.id))
+    .leftJoin(sourceMemo, eq(memos.relatedMemoId, sourceMemo.id))
+    .leftJoin(sourceWarehouse, eq(sourceMemo.warehouseId, sourceWarehouse.id))
     .innerJoin(warehouses, eq(memos.warehouseId, warehouses.id))
     .where(eq(memos.type, type))
     .orderBy(desc(memos.memoDate))
@@ -5356,6 +5364,7 @@ export async function createMemo(input: {
   memoNumber: string;
   warehouseId: number;
   partyId?: number;
+  destinationWarehouseId?: number;
   folderNumber?: string;
   orderNumber?: string;
   orderDate?: Date;
@@ -5389,7 +5398,10 @@ export async function createMemo(input: {
       Number(memoNumber) > MEMOS_PER_FOLDER
     )
       throw new Error(`يجب أن يكون الرقم التسلسلي بين 1 و${MEMOS_PER_FOLDER}.`);
-    if (!input.referenceNumber?.trim())
+    const requiresFinancialNumber =
+      (input.type === "inbound" && input.classification === "purchase") ||
+      (input.type === "outbound" && input.classification === "transfer");
+    if (requiresFinancialNumber && !input.referenceNumber?.trim())
       throw new Error("الرقم المالي مطلوب ويجب إدخاله يدويًا.");
     const sameNumberRows = await tx
       .select({ id: memos.id, type: memos.type, notes: memos.notes })
@@ -5444,6 +5456,20 @@ if (sameClassificationRows.length > 0)
       if (!memoSerialRangeFits(expectedSerial, newPageCount))
         throw new Error(`المذكرة تحتاج إلى ${newPageCount} صفحات، ولا تكفي أرقام المجلد المتبقية. حد المجلد ${MEMOS_PER_FOLDER} صفحة.`);
     }
+    if (input.destinationWarehouseId !== undefined) {
+      if (input.type !== "outbound" || input.classification !== "transfer")
+        throw new Error("يمكن تحديد مستودع مستلم لمذكرة التسليم من نوع تحويل فقط.");
+      if (input.partyId)
+        throw new Error("اختر مستلمًا واحدًا فقط: جهة أو مستودع.");
+      if (input.destinationWarehouseId === input.warehouseId)
+        throw new Error("لا يمكن توجيه التسليم إلى المستودع المصدر نفسه.");
+      const [destination] = await tx
+        .select({ id: warehouses.id })
+        .from(warehouses)
+        .where(and(eq(warehouses.id, input.destinationWarehouseId), eq(warehouses.isActive, true)))
+        .limit(1);
+      if (!destination) throw new Error("المستودع المستلم غير موجود أو غير نشط.");
+    }
     if (input.partyId) {
       const [party] = await tx
         .select({ type: parties.type })
@@ -5459,7 +5485,9 @@ if (sameClassificationRows.length > 0)
       if (!party || !allowed.includes(party.type))
         throw new Error("نوع الجهة المختارة لا يطابق نوع المذكرة.");
     }
-    const financialNumber = input.referenceNumber?.trim() || null;
+    const financialNumber = requiresFinancialNumber
+      ? input.referenceNumber?.trim() || null
+      : null;
     let result;
     try {
       result = await tx.insert(memos).values({
@@ -5472,11 +5500,14 @@ if (sameClassificationRows.length > 0)
       reviewedAt: postedAt,
       warehouseId: input.warehouseId,
       partyId: input.partyId ?? null,
+      destinationWarehouseId: input.destinationWarehouseId ?? null,
       folderNumber: folderNumber || null,
       orderNumber: input.orderNumber?.trim() || null,
       orderDate: input.orderDate ?? null,
-      invoiceNumber: input.invoiceNumber?.trim() || null,
-      invoiceDate: input.invoiceDate ?? null,
+      invoiceNumber: requiresFinancialNumber
+        ? input.invoiceNumber?.trim() || null
+        : null,
+      invoiceDate: requiresFinancialNumber ? input.invoiceDate ?? null : null,
       referenceNumber: financialNumber,
       memoDate: input.memoDate,
       notes: `__memo_classification:${input.classification}__${input.notes?.trim() ? ` ${input.notes.trim()}` : ""}`,
@@ -5578,6 +5609,9 @@ if (sameClassificationRows.length > 0)
 export async function getMemoDetails(id: number) {
   const db = await getDb();
   if (!db) throw new Error("قاعدة البيانات غير متاحة حاليًا.");
+  const destinationWarehouse = alias(warehouses, "destinationWarehouse");
+  const sourceMemo = alias(memos, "sourceMemo");
+  const sourceWarehouse = alias(warehouses, "sourceWarehouse");
   const [header] = await db
     .select({
       id: memos.id,
@@ -5587,6 +5621,7 @@ export async function getMemoDetails(id: number) {
       status: memos.status,
       warehouseId: memos.warehouseId,
       partyId: memos.partyId,
+      destinationWarehouseId: memos.destinationWarehouseId,
       memoDate: memos.memoDate,
       folderNumber: memos.folderNumber,
       orderNumber: memos.orderNumber,
@@ -5597,12 +5632,15 @@ export async function getMemoDetails(id: number) {
       notes: memos.notes,
       // لازم لمهلة تعديل أمين السر (شهر من الإنشاء) خادمًا وواجهةً.
       createdAt: memos.createdAt,
-      partyName: parties.name,
+      partyName: sql<string | null>`coalesce(${parties.name}, ${destinationWarehouse.name}, ${sourceWarehouse.name})`,
       partyType: parties.type,
       warehouseName: warehouses.name,
     })
     .from(memos)
     .leftJoin(parties, eq(memos.partyId, parties.id))
+    .leftJoin(destinationWarehouse, eq(memos.destinationWarehouseId, destinationWarehouse.id))
+    .leftJoin(sourceMemo, eq(memos.relatedMemoId, sourceMemo.id))
+    .leftJoin(sourceWarehouse, eq(sourceMemo.warehouseId, sourceWarehouse.id))
     .innerJoin(warehouses, eq(memos.warehouseId, warehouses.id))
     .where(eq(memos.id, id))
     .limit(1);
@@ -5646,6 +5684,7 @@ export async function updateMemo(input: {
   memoNumber: string;
   warehouseId: number;
   partyId?: number;
+  destinationWarehouseId?: number;
   folderNumber?: string;
   orderNumber?: string;
   orderDate?: Date;
@@ -5689,8 +5728,25 @@ export async function updateMemo(input: {
       Number(memoNumber) > MEMOS_PER_FOLDER
     )
       throw new Error(`يجب أن يكون الرقم التسلسلي بين 1 و${MEMOS_PER_FOLDER}.`);
-    if (!input.referenceNumber?.trim())
+    const requiresFinancialNumber =
+      (memo.type === "inbound" && input.classification === "purchase") ||
+      (memo.type === "outbound" && input.classification === "transfer");
+    if (requiresFinancialNumber && !input.referenceNumber?.trim())
       throw new Error("الرقم المالي مطلوب ويجب إدخاله يدويًا.");
+    if (input.destinationWarehouseId !== undefined) {
+      if (memo.type !== "outbound" || input.classification !== "transfer")
+        throw new Error("يمكن تحديد مستودع مستلم لمذكرة التسليم من نوع تحويل فقط.");
+      if (input.partyId)
+        throw new Error("اختر مستلمًا واحدًا فقط: جهة أو مستودع.");
+      if (input.destinationWarehouseId === input.warehouseId)
+        throw new Error("لا يمكن توجيه التسليم إلى المستودع المصدر نفسه.");
+      const [destination] = await tx
+        .select({ id: warehouses.id })
+        .from(warehouses)
+        .where(and(eq(warehouses.id, input.destinationWarehouseId), eq(warehouses.isActive, true)))
+        .limit(1);
+      if (!destination) throw new Error("المستودع المستلم غير موجود أو غير نشط.");
+    }
     if (input.partyId) {
       const [party] = await tx
         .select({ type: parties.type })
@@ -5749,7 +5805,9 @@ export async function updateMemo(input: {
       ) && !samePageRange
     )
       throw new Error("تعديل المواد يتداخل مع أرقام صفحات مذكرة أخرى في المجلد.");
-    const financialNumber = input.referenceNumber?.trim() || null;
+    const financialNumber = requiresFinancialNumber
+      ? input.referenceNumber?.trim() || null
+      : null;
     const oldMovements = await tx
       .select()
       .from(stockMovements)
@@ -5786,11 +5844,14 @@ export async function updateMemo(input: {
         memoNumber: input.memoNumber.trim(),
         warehouseId: input.warehouseId,
         partyId: input.partyId ?? null,
+        destinationWarehouseId: input.destinationWarehouseId ?? null,
         folderNumber: folderNumber || null,
         orderNumber: input.orderNumber?.trim() || null,
         orderDate: input.orderDate ?? null,
-        invoiceNumber: input.invoiceNumber?.trim() || null,
-        invoiceDate: input.invoiceDate ?? null,
+        invoiceNumber: requiresFinancialNumber
+          ? input.invoiceNumber?.trim() || null
+          : null,
+        invoiceDate: requiresFinancialNumber ? input.invoiceDate ?? null : null,
         referenceNumber: financialNumber,
         memoDate: input.memoDate,
         notes: `__memo_classification:${input.classification}__${input.notes?.trim() ? ` ${input.notes.trim()}` : ""}`,

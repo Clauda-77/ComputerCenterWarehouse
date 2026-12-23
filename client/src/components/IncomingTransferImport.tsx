@@ -61,7 +61,7 @@ export default function IncomingTransferImport() {
             فواتير التسليم الموجهة إلى {user?.warehouseName || "المستودع الحالي"}
           </DialogTitle>
           <DialogDescription>
-            تظهر هنا فواتير التسليم التي أنشأها مستودع آخر واختار مستودعك كجهة مستلمة. بعد الاستيراد تُحفظ تلقائيًا كمذكرة استلام.
+            تظهر هنا فواتير التسليم التي وجّهها مستودع آخر إلى مستودعك. يمكنك مراجعة بيانات الفاتورة ثم استيرادها كمذكرة استلام مرتبطة بمذكرة التسليم المصدر.
           </DialogDescription>
         </DialogHeader>
 
@@ -84,11 +84,16 @@ export default function IncomingTransferImport() {
                   <div><span className="text-muted-foreground">التاريخ</span><strong className="mt-1 block">{new Date(row.memoDate).toLocaleDateString("ar-SY")}</strong></div>
                   <div><span className="text-muted-foreground">عدد المواد</span><strong className="mt-1 block">{row.itemCount}</strong></div>
                 </div>
+                <div className="mt-3 grid gap-3 border-t pt-3 text-sm sm:grid-cols-3">
+                  <div><span className="text-muted-foreground">رقم الفاتورة</span><strong className="mt-1 block">{row.invoiceNumber || "—"}</strong></div>
+                  <div><span className="text-muted-foreground">تاريخ الفاتورة</span><strong className="mt-1 block">{row.invoiceDate ? new Date(row.invoiceDate).toLocaleDateString("ar-SY") : "—"}</strong></div>
+                  <div><span className="text-muted-foreground">الرقم المالي</span><strong className="mt-1 block">{row.referenceNumber || "—"}</strong></div>
+                </div>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-                  <span className="text-xs text-muted-foreground">ستظهر الجهة في مذكرة الاستلام باسم: {row.sourceWarehouseName}</span>
-                  <Button size="sm" onClick={() => importInvoice(row.id)} disabled={importMutation.isPending || !row.sourcePartyId}>
+                  <span className="text-xs text-muted-foreground">سيُسجّل المستودع المصدر في مذكرة الاستلام المرتبطة.</span>
+                  <Button size="sm" onClick={() => importInvoice(row.id)} disabled={importMutation.isPending}>
                     {importMutation.isPending ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="ml-2 h-4 w-4" />}
-                    {row.sourcePartyId ? "استيراد كمذكرة استلام" : "أضف جهة المصدر أولًا"}
+                    استيراد كمذكرة استلام
                   </Button>
                 </div>
               </div>

@@ -499,6 +499,7 @@ export const memos = mysqlTable("memos", {
   status: mysqlEnum("status", ["draft", "pending_review", "approved", "rejected", "cancelled"]).default("draft").notNull(),
   warehouseId: int("warehouseId").notNull().references(() => warehouses.id),
   partyId: int("partyId").references(() => parties.id),
+  destinationWarehouseId: int("destinationWarehouseId"),
   relatedMemoId: int("relatedMemoId"),
   folderNumber: varchar("folderNumber", { length: 64 }),
   orderNumber: varchar("orderNumber", { length: 128 }),
@@ -523,7 +524,8 @@ export const memos = mysqlTable("memos", {
   table.type,
   table.folderNumber,
   table.memoNumber
-),
+  ),
+  index("memos_destination_warehouse_idx").on(table.destinationWarehouseId),
 //   uniqueIndex("memos_type_folder_number_uq").on(table.type, table.folderNumber, table.memoNumber),
 //   index("memos_status_idx").on(table.status),
 //   index("memos_date_idx").on(table.memoDate),

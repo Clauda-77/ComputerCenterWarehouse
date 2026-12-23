@@ -32,7 +32,9 @@ export async function listIncomingTransferCandidates(targetWarehouseId: number) 
       folderNumber: memos.folderNumber,
       memoDate: memos.memoDate,
       invoiceNumber: memos.invoiceNumber,
+      invoiceDate: memos.invoiceDate,
       referenceNumber: memos.referenceNumber,
+      destinationWarehouseId: memos.destinationWarehouseId,
       sourceWarehouseId: warehouses.id,
       sourceWarehouseName: warehouses.name,
       destinationName: parties.name,
@@ -45,7 +47,9 @@ export async function listIncomingTransferCandidates(targetWarehouseId: number) 
 
   const possible = outboundRows.filter(row =>
     row.sourceWarehouseId !== targetWarehouseId &&
-    normalizeName(row.destinationName) === normalizeName(targetWarehouse.name)
+    (row.destinationWarehouseId !== null
+      ? row.destinationWarehouseId === targetWarehouseId
+      : normalizeName(row.destinationName) === normalizeName(targetWarehouse.name))
   );
   if (!possible.length) return [];
 
@@ -86,6 +90,7 @@ export async function listIncomingTransferCandidates(targetWarehouseId: number) 
     folderNumber: row.folderNumber,
     memoDate: row.memoDate,
     invoiceNumber: row.invoiceNumber,
+    invoiceDate: row.invoiceDate,
     referenceNumber: row.referenceNumber,
     sourceWarehouseName: row.sourceWarehouseName,
     targetWarehouseName: targetWarehouse.name,
@@ -113,6 +118,7 @@ export async function importIncomingTransfer(input: {
         invoiceNumber: memos.invoiceNumber,
         invoiceDate: memos.invoiceDate,
         referenceNumber: memos.referenceNumber,
+        destinationWarehouseId: memos.destinationWarehouseId,
         orderNumber: memos.orderNumber,
         orderDate: memos.orderDate,
         sourceWarehouseId: warehouses.id,
@@ -130,12 +136,15 @@ export async function importIncomingTransfer(input: {
       throw new Error("لا يمكن استيراد فاتورة إلى نفس المستودع المصدر.");
 
     const [targetWarehouse] = await tx
-      .select({ id: warehouses.id, name: warehouses.name })
+      .select({ id: warehouses.id, name: warehouses.name, isActive: warehouses.isActive })
       .from(warehouses)
       .where(eq(warehouses.id, input.targetWarehouseId))
       .limit(1);
-    if (!targetWarehouse) throw new Error("المستودع المستلم غير موجود.");
-    if (normalizeName(source.destinationName) !== normalizeName(targetWarehouse.name))
+    if (!targetWarehouse || !targetWarehouse.isActive)
+      throw new Error("المستودع المستلم غير موجود أو غير نشط.");
+    if (source.destinationWarehouseId !== null
+      ? source.destinationWarehouseId !== input.targetWarehouseId
+      : normalizeName(source.destinationName) !== normalizeName(targetWarehouse.name))
       throw new Error("هذه الفاتورة ليست موجهة إلى المستودع الحالي.");
 
     const [existingImport] = await tx
@@ -150,8 +159,7 @@ export async function importIncomingTransfer(input: {
       .from(parties)
       .where(eq(parties.name, source.sourceWarehouseName))
       .limit(1);
-    if (!sourceParty)
-      throw new Error(`لا توجد جهة باسم «${source.sourceWarehouseName}» لاستخدامها في مذكرة الاستلام.`);
+    // The source warehouse and linked outbound memo identify the origin; a matching party is optional.
 
     const sourceItems = await tx
       .select({
@@ -180,7 +188,7 @@ export async function importIncomingTransfer(input: {
       reviewedBy: input.createdBy,
       reviewedAt: postedAt,
       warehouseId: input.targetWarehouseId,
-      partyId: sourceParty.id,
+      partyId: sourceParty?.id ?? null,
       folderNumber,
       orderNumber: source.orderNumber,
       orderDate: source.orderDate,
@@ -225,7 +233,7 @@ export async function importIncomingTransfer(input: {
         await tx.insert(inventoryBalances).values({
           materialId: item.materialId,
           warehouseId: input.targetWarehouseId,
-          partyId: sourceParty.id,
+          partyId: sourceParty?.id ?? null,
           openingQuantity: "0",
           onHandQuantity: String(quantity),
           reservedQuantity: "0",
@@ -235,7 +243,7 @@ export async function importIncomingTransfer(input: {
       await tx.insert(stockMovements).values({
         materialId: item.materialId,
         warehouseId: input.targetWarehouseId,
-        partyId: sourceParty.id,
+        partyId: sourceParty?.id ?? null,
         memoId: inboundMemoId,
         memoItemId: item.id,
         movementType: "inbound",
