@@ -94,12 +94,12 @@ describe("خانات السعر والقيمة في مذكرة الاستلام"
     expect(html).toContain('class="official-table purchase-table"');
     const colgroup = html.match(/<colgroup>([\s\S]*?)<\/colgroup>/)?.[1] ?? "";
     const widths = Array.from(colgroup.matchAll(/width:(\d+)%/g), match => Number(match[1]));
-    expect(widths).toEqual([7, 6, 15, 12, 6, 8, 12, 16, 8, 10]);
+    expect(widths).toEqual([7, 6, 27, 6, 8, 12, 16, 8, 10]);
     expect(widths.reduce((sum, width) => sum + width, 0)).toBe(100);
     expect(widths[0]).toBeGreaterThan(6);
+    expect(widths[5]).toBeGreaterThan(9);
     expect(widths[6]).toBeGreaterThan(9);
-    expect(widths[7]).toBeGreaterThan(9);
-    expect(widths[6] / 6).toBe(widths[7] / 8);
+    expect(widths[5] / 6).toBe(widths[6] / 8);
     expect(html).toContain('.purchase-table{width:calc(100% + 16mm);margin-inline:-8mm;position:relative;left:-6mm}');
     expect(html).toContain('@media print{.purchase-table{width:calc(100% + 4mm);margin-inline:-2mm;left:0}}');
   });
@@ -138,6 +138,15 @@ describe("خانات السعر والقيمة في مذكرة الاستلام"
     expectGrid(rows[1], 8, ["", "", "0", "0", "2", "", "", ""]);
     expectBlankPriceTotal(rows[11]);
     expectGrid(rows[11], 8, ["", "", "0", "5", "2", "", "", ""]);
+  });
+
+  it("يمدّد تقسيمات السعر والقيمة حتى نهاية صفوف الجدول الفارغة", () => {
+    const rows = tableRows(renderMemo([item()]))[0];
+    expect(rows).toHaveLength(12);
+    for (const row of rows.slice(1, 11)) {
+      expectGrid(row, 6, ["", "", "", "", "", ""]);
+      expectGrid(row, 8, ["", "", "", "", "", "", "", ""]);
+    }
   });
 
   it.each([
@@ -182,14 +191,16 @@ describe("خانات السعر والقيمة في مذكرة الاستلام"
     expectBlankPriceTotal(rows[11]);
   });
 
-  it("يبقي صفوف الحشو وخانات مجموع المذكرة الخالية فارغة", () => {
+  it("يبقي خلايا البيانات في صفوف الحشو فارغة ويمدّد شبكتي السعر والقيمة", () => {
     const pages = tableRows(renderMemo([]));
     expect(pages).toHaveLength(1);
     expect(pages[0]).toHaveLength(12);
     for (const row of pages[0].slice(0, 11)) {
       const cells = Array.from(row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g));
-      expect(cells).toHaveLength(10);
-      expect(cells.every(cell => cell[1].trim() === "")).toBe(true);
+      expect(cells).toHaveLength(9);
+      expect(cells.slice(0, 5).every(cell => cell[1].trim() === "")).toBe(true);
+      expectGrid(row, 6, ["", "", "", "", "", ""]);
+      expectGrid(row, 8, ["", "", "", "", "", "", "", ""]);
     }
     expectBlankPriceTotal(pages[0][11]);
     expectGrid(pages[0][11], 8, ["", "", "", "", "", "", "", ""]);

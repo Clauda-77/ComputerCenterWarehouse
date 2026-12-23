@@ -16,6 +16,7 @@ describe("معاينة وطباعة المذكرات الرسمية", () => {
       folderNumber: "2",
       invoiceNumber: "INV-55",
       invoiceDate: "2026-07-20",
+      referenceNumber: "FIN-55",
       items: [
         { code: "legacy-1411", name: "معطر أرضيات", description: "", unit: "عبوة", quantity: "1.000", unitPrice: "5" },
         { code: "legacy-1412", name: "مادة ثانية", description: "", unit: "عبوة", quantity: "1.5", unitPrice: null },
@@ -33,7 +34,9 @@ describe("معاينة وطباعة المذكرات الرسمية", () => {
     expect(html).not.toContain("مركز الحاسب");
     expect(metadata).toContain("نموذج مستودع رقم ( ٣ )");
     expect(metadata).toContain('<span>رقم الجلد</span><span>2</span>');
-    expect(metadata).toContain('<span>الرقم المتسلسل</span><span>22</span>');
+    expect(metadata).toContain('<span>رقم</span><span>FIN-55</span>');
+    expect(metadata).toContain('left:-8mm');
+    expect(metadata).not.toContain("الرقم المالي");
     expect(metadata).not.toContain("التاريخ");
     expect(html).toContain(`إن المواد المذكورة أدناه وردت من&nbsp;&nbsp;مديرية التربية&nbsp;&nbsp;التاريخ&nbsp;&nbsp;${memoDate}`);
     expect(html).toContain(`بموجب الفاتورة رقم&nbsp;&nbsp;(INV-55)&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${invoiceDate}`);
@@ -54,10 +57,17 @@ describe("معاينة وطباعة المذكرات الرسمية", () => {
     expect(html).toContain('class="recipient" style="text-align:right;direction:rtl"><p>المسلم</p>');
     expect(html).toContain('style="grid-template-columns:1fr 1fr;direction:ltr;gap:0;margin:8mm auto 0;width:64%"');
     expect(html.match(/class="memo-sheet/g)).toHaveLength(1);
-    expect(html.match(/<col style=/g)).toHaveLength(10);
+    expect(html.match(/<col style=/g)).toHaveLength(9);
+    expect(html).toContain("اسمها وأوصافها");
+    expect(html).toContain('<th colspan="4">المادة</th>');
+    expect(html).toContain('<th>المتسلسل</th><th>رمزها</th><th>اسمها وأوصافها</th><th>وحدتها</th>');
+    expect(html).toContain(".purchase-memo-header .memo-meta{padding-top:1mm;font-weight:700}");
     expect(html.indexOf("فقط كمية وقدرها")).toBeGreaterThan(html.indexOf("official-table"));
     expect(html).toContain("الجمهورية العربية السورية");
     expect(html).toContain("وزارة المالية");
+    expect(html).toContain('class="memo-header purchase-memo-header"');
+    expect(html).toContain(".purchase-memo-header{grid-template-columns:1.08fr 1fr 1.08fr;column-gap:10mm;padding-left:6mm}");
+    expect(html).toContain(".government-lines{display:inline-block;text-align:center;white-space:nowrap}");
     expect(html).toContain("معاينة قبل الطباعة");
     vi.unstubAllGlobals();
   });
@@ -78,8 +88,8 @@ describe("معاينة وطباعة المذكرات الرسمية", () => {
     expect(html.match(/class="official-table/g)).toHaveLength(2);
     expect(html.match(/<footer class="memo-footer/g)).toHaveLength(2);
     expect(html.match(/class="memo-total-row"/g)).toHaveLength(2);
-    expect(pages[1]).toContain('<span>الرقم المتسلسل</span><span>25</span>');
-    expect(pages[2]).toContain('<span>الرقم المتسلسل</span><span>26</span>');
+    expect(pages[1]).toContain('<span></span>');
+    expect(pages[2]).toContain('<span></span>');
     expect(pages).toHaveLength(3);
     expect(tableBodies).toHaveLength(2);
     expect(tableBodies[0].match(/<tr(?:\s|>)/g)).toHaveLength(12);
@@ -103,8 +113,8 @@ describe("معاينة وطباعة المذكرات الرسمية", () => {
     const arabicPages = String(write.mock.calls.at(-1)?.[0] ?? "").split(
       '<main class="memo-sheet'
     );
-    expect(arabicPages[1]).toContain('<span>الرقم المتسلسل</span><span>٢٥</span>');
-    expect(arabicPages[2]).toContain('<span>الرقم المتسلسل</span><span>٢٦</span>');
+    expect(arabicPages[1]).toContain('<span></span>');
+    expect(arabicPages[2]).toContain('<span></span>');
     const totalRows = Array.from(
       html.matchAll(/<tr class="memo-total-row"[\s\S]*?<\/tr>/g),
       match => match[0]
@@ -117,6 +127,30 @@ describe("معاينة وطباعة المذكرات الرسمية", () => {
     }
     expect(html).toContain('.memo-sheet{display:flex!important;flex-direction:column}');
     expect(html).toContain('.memo-sheet:not(.transfer-memo)>.official-table{flex:1 1 auto;min-height:0}');
+    vi.unstubAllGlobals();
+  });
+
+  it("يدمج اسم المادة وأوصافها في عمود واحد في مذكرة الإدخال", () => {
+    const write = vi.fn();
+    const page = { document: { open: vi.fn(), write, close: vi.fn() }, focus: vi.fn() } as unknown as Window;
+    vi.stubGlobal("window", { open: vi.fn(() => page) });
+    printMemo({
+      type: "inbound",
+      classification: "return",
+      memoNumber: "30",
+      memoDate: "2026-12-23",
+      warehouseName: "المستودع المركزي",
+      partyName: "المورد أحمد",
+      items: [{ code: "M-1", name: "قلم", description: "أزرق", unit: "قطعة", quantity: "2" }],
+    });
+    const html = String(write.mock.calls.at(-1)?.[0] ?? "");
+    const table = html.slice(html.indexOf('<table class="official-table'), html.indexOf("</table>") + 8);
+    expect(table).toContain('<th colspan="3">المادة</th>');
+    expect(table).toContain("<th>رمزها</th><th>اسمها وأوصافها</th><th>وحدتها</th>");
+    expect(table).not.toContain("<th>اسمها</th><th>أوصافها</th>");
+    expect(table).toContain('<td class="item-name">قلم<br/>أزرق</td>');
+    expect(html).toContain("إن المواد المذكورة أدناه وردت من&nbsp;&nbsp;المورد أحمد");
+    expect(html).not.toContain("وردت من&nbsp;&nbsp;المستودع المركزي");
     vi.unstubAllGlobals();
   });
 
@@ -159,15 +193,15 @@ describe("معاينة وطباعة المذكرات الرسمية", () => {
     expect(html).not.toContain("مركز الحاسب");
     expect(html).toContain('class="memo-header" style="position:relative;min-height:26mm"');
     expect(html).toContain('class="memo-meta delivery-meta" style="position:absolute;left:0;top:0;width:48mm;text-align:right;direction:rtl"');
-    expect(html).toContain("<p>نموذج مستودع رقم ( ٦ )</p>");
-    expect(html).toContain('<p style="display:flex;align-items:baseline;gap:2ch;white-space:nowrap"><span>رقم المجلد</span><span>2</span></p>');
+    expect(html).toContain("<p>نموذج مستودع رقم ( ٩ )</p>");
+    expect(html).toContain('<p style="display:flex;align-items:baseline;gap:2ch;white-space:nowrap"><span>رقم الجلد</span><span>2</span></p>');
     expect(html).toContain('<p style="display:flex;align-items:baseline;gap:2ch;white-space:nowrap"><span>الرقم المتسلسل</span><span>2025050827</span></p>');
     expect(html).toContain(`<p style="display:flex;align-items:baseline;gap:2ch;white-space:nowrap"><span>التاريخ</span><span>${memoDate}</span></p>`);
     expect(html).toContain("تم تسليم المواد المذكورة إلى مديرية التربية");
-    expect(html).toContain("بموجب طلب مواد رقم&nbsp;&nbsp;ط-245");
-    expect(html).toContain(`تاريخ&nbsp;&nbsp;${requestDate}`);
-    const invoiceDate = new Date("2026-10-23").toLocaleDateString("ar-SY");
-    expect(html).toContain(`بموجب الفاتورة رقم&nbsp;&nbsp;(INV-DEL-245)&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${invoiceDate}`);
+    expect(html).not.toContain("بموجب طلب مواد / فاتورة بيع");
+    expect(html).toContain(`بموجب الفاتورة رقم&nbsp;&nbsp;(ط-245)&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${requestDate}`);
+    expect(html).toContain('class="memo-intro delivery-intro"');
+    expect(html).toContain('class="memo-reference delivery-reference"');
     vi.unstubAllGlobals();
   });
 
@@ -185,9 +219,9 @@ describe("معاينة وطباعة المذكرات الرسمية", () => {
     });
     const html = String(write.mock.calls.at(-1)?.[0] ?? "");
     expect(html).toContain("تم تسليم المواد المذكورة إلى ............................");
-    expect(html).toContain("بموجب طلب مواد رقم&nbsp;&nbsp;................................................");
+    expect(html).not.toContain("بموجب طلب مواد / فاتورة بيع");
     expect(html).toContain('<p style="display:flex;align-items:baseline;gap:2ch;white-space:nowrap"><span>التاريخ</span><span>/&nbsp;&nbsp;/&nbsp;&nbsp;200</span></p>');
-    expect(html).toContain("تاريخ&nbsp;&nbsp;/&nbsp;&nbsp;/&nbsp;&nbsp;200");
+    expect(html).toContain("بموجب الفاتورة رقم&nbsp;&nbsp;(................................)&nbsp;&nbsp;تاريخ&nbsp;&nbsp;/&nbsp;&nbsp;/&nbsp;&nbsp;20");
     vi.unstubAllGlobals();
   });
 
@@ -217,15 +251,16 @@ describe("معاينة وطباعة المذكرات الرسمية", () => {
     expect(deliveryBody.match(/<tr(?:\s|>)/g)).toHaveLength(11);
     expect(deliveryBody.match(/<tr>\s*<td>\d+<\/td>/g)).toHaveLength(1);
     expect(table).toContain('<th colspan="3">المادة</th>');
-    expect(table).toContain('<th rowspan="2">الوحدة</th>');
+    expect(table).toContain("<th>اسمها وأوصافها</th><th>وحدتها</th>");
+    expect(table).toContain('class="delivery-serial-header">المتسلسل</th>');
     expect(table).toContain("الكمية المسلمة");
     expect(table).toContain("<th>رقماً</th><th>كتابةً</th>");
-    expect(table).toContain("جهة الاستعمال");
+    expect(table).toContain('<th rowspan="2">جهة الاستعمال</th>');
     expect(table).toContain("رقم بطاقة");
     expect(table).toContain("ملاحظات");
-    expect(table).toContain("<td>علبة</td><td>3</td><td></td><td></td><td>C-5</td>");
-    expect(footer).toContain("تم تسليم المواد المبينة أعلاه فقط ............. أفلام وهي: بحالة جيدة ومطابقة للمواصفات المحددة في طلب المواد / فاتورة بيع");
-    expect(footer).toContain("رقم /&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;تاريخ&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;20");
+    expect(table).toContain("<td>علبة</td><td>3</td><td>ثلاثة فقط</td><td></td><td>C-5</td>");
+    expect(footer).toContain("تم تسليم المواد المبينة أعلاه فقط قلمًا واحدًا وهي: بحالة جيدة ومطابقة للمواصفات المحددة في طلب المواد / فاتورة بيع");
+    expect(footer).toContain("رقم /&nbsp;&nbsp;................................&nbsp;&nbsp;/&nbsp;&nbsp;تاريخ&nbsp;&nbsp;/&nbsp;&nbsp;/&nbsp;&nbsp;20");
     expect(footer).toContain("المستلم :");
     expect(footer).toContain("<hr class=\"delivery-divider\"/>");
     expect(footer).toContain("تم تسجيل المواد المسلمة المشار إليها أعلاه في بطاقات المستودع بتاريخ");
@@ -288,10 +323,14 @@ describe("معاينة وطباعة المذكرات الرسمية", () => {
       memoNumber: "SER-26",
       memoDate: "2026-10-24",
       warehouseName: "مستودع دمشق",
+      partyName: "المورد دمشق",
       folderNumber: "12",
       invoiceNumber: "INV-123",
       invoiceDate: "2026-10-20",
-      items: [],
+      items: [
+        { code: "MAT-1", name: "قلم أول", unit: "عدد", quantity: 1 },
+        { code: "MAT-2", name: "قلم ثان", unit: "عدد", quantity: 1 },
+      ],
     });
     const html = String(write.mock.calls.at(-1)?.[0] ?? "");
     const memoDate = new Date("2026-10-24").toLocaleDateString("ar-SY");
@@ -300,12 +339,17 @@ describe("معاينة وطباعة المذكرات الرسمية", () => {
     expect(html).not.toContain("مركز الحاسب");
     expect(html).toContain("نموذج مستودع رقم ( ٦ )");
     expect(html).toContain('<span>رقم المجلد</span><span>12</span>');
-    expect(html).toContain(`<span>الرقم المتسلسل</span><span>SER-26</span>`);
-    expect(html).toContain(`<span>التاريخ</span><span>${memoDate}</span>`);
-    expect(html).toContain(`إن المواد المذكورة أدناه وردت من&nbsp;&nbsp;مستودع دمشق&nbsp;&nbsp;بموجب الفاتورة رقم&nbsp;&nbsp;(INV-123)&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${invoiceDate}`);
-    expect(html).toContain("فقط كمية وقدرها ....................................................... وقيمتها مبلغ ....................................................");
-    expect(html).toContain(`تم استلام المواد المبينة أعلاه وفقاً للمواصفات المحددة في ........................................ رقم&nbsp;&nbsp;(INV-123)&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${invoiceDate}`);
+    expect(html).toContain('class="memo-header entry-memo-header"');
+    expect(html).toContain(".entry-memo-header .memo-meta{font-weight:700}");
+    expect(html).toMatch(/<span>الرقم المتسلسل<\/span><span[^>]*>SER-26<\/span>/);
+    expect(html).toMatch(new RegExp(`<span>التاريخ<\\/span><span[^>]*>${memoDate}<\\/span>`));
+    expect(html).toContain(`إن المواد المذكورة أدناه وردت من&nbsp;&nbsp;المورد دمشق<br/>بموجب الفاتورة رقم&nbsp;&nbsp;(INV-123)&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${invoiceDate}`);
+    expect(html).toContain("فقط كمية وقدرها قلمان فقط لا غير وقيمتها مبلغ");
+    expect(html).toContain('class="memo-footer entry-footer"');
+    expect(html).toContain('.entry-footer{font-size:18px;line-height:1.6}@media print{.entry-footer{font-size:12px;line-height:1.35}}');
+    expect(html).toContain(`تم استلام المواد المبينة أعلاه وفقاً للمواصفات المحددة في الفاتورة رقم&nbsp;&nbsp;(INV-123)&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${invoiceDate}`);
     expect(html).toContain("وتم تسجيلها في بطاقات المستودع المشار إليها");
+    expect(html).toContain('<col style="width:10%"/>');
     expect(html).toContain("المسلم");
     expect(html).toContain("أمين المستودع");
     expect(html).toContain('class="storekeeper" style="text-align:right;direction:rtl"');
