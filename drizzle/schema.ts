@@ -612,10 +612,25 @@ export const financialEntries = mysqlTable("financialEntries", {
   index("financial_entries_warehouse_idx").on(table.warehouseId),
 ]);
 
+export const financeMemoRegister = mysqlTable("financeMemoRegister", {
+  id: int("id").autoincrement().primaryKey(),
+  serialNumber: varchar("serialNumber", { length: 64 }),
+  memoNumber: varchar("memoNumber", { length: 128 }).notNull(),
+  memoDate: timestamp("memoDate").notNull(),
+  source: mysqlEnum("source", ["manual", "excel", "word"]).default("manual").notNull(),
+  sourceFilename: varchar("sourceFilename", { length: 255 }),
+  createdBy: int("createdBy").notNull().references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => [
+  uniqueIndex("finance_memo_register_number_date_uq").on(table.memoNumber, table.memoDate),
+  index("finance_memo_register_date_idx").on(table.memoDate),
+]);
+
 export const memoReconciliations = mysqlTable("memoReconciliations", {
   id: int("id").autoincrement().primaryKey(),
   memoId: int("memoId").notNull().references(() => memos.id),
   financialEntryId: int("financialEntryId").references(() => financialEntries.id),
+  financeMemoRegisterId: int("financeMemoRegisterId").references(() => financeMemoRegister.id),
   status: mysqlEnum("status", ["pending", "matched", "mismatch", "not_found", "waived"]).default("pending").notNull(),
   differenceAmount: decimal("differenceAmount", { precision: 18, scale: 2 }).default("0").notNull(),
   matchedBy: int("matchedBy").references(() => users.id),
@@ -625,6 +640,7 @@ export const memoReconciliations = mysqlTable("memoReconciliations", {
 }, table => [
   uniqueIndex("memo_reconciliations_memo_uq").on(table.memoId),
   index("memo_reconciliations_status_idx").on(table.status),
+  index("memo_reconciliations_finance_memo_idx").on(table.financeMemoRegisterId),
 ]);
 
 export type User = typeof users.$inferSelect;

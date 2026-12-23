@@ -3176,9 +3176,11 @@ import {
   gt,
   gte,
   inArray,
+  isNotNull,
   like,
   lt,
   lte,
+  ne,
   or,
   sql,
 } from "drizzle-orm";
@@ -3187,6 +3189,7 @@ import {
   InsertUser,
   adminAuditLogs,
   financialEntries,
+  financeMemoRegister,
   colleges,
   inventoryBalances,
   materials,
@@ -5008,13 +5011,20 @@ export async function listFinancialEntries(warehouseIds?: number[] | null) {
     .orderBy(desc(financialEntries.entryDate), desc(financialEntries.id));
 }
 
-export async function reconcileMemo(memoId: number, matchedBy: number) {
+export async function reconcileMemo(
+  memoId: number,
+  matchedBy: number,
+  requiredFinancialNumber?: string
+) {
   const db = await getDb();
   if (!db) throw new Error("قاعدة البيانات غير متاحة حاليًا.");
   return db.transaction(async tx => {
     const [memo] = await tx
       .select({
         id: memos.id,
+        type: memos.type,
+        notes: memos.notes,
+        status: memos.status,
         warehouseId: memos.warehouseId,
         memoNumber: memos.memoNumber,
         sourceMemoNumber: memos.sourceMemoNumber,
@@ -5025,6 +5035,15 @@ export async function reconcileMemo(memoId: number, matchedBy: number) {
       .where(eq(memos.id, memoId))
       .limit(1);
     if (!memo) throw new Error("المذكرة غير موجودة.");
+    const financeNumber = memo.referenceNumber?.trim();
+    const classification = legacyMemoClassification(memo.type, memo.notes);
+    if (memo.status === "cancelled" || !financeNumber ||
+        (classification !== "purchase" && classification !== "transfer")) {
+      throw new Error("المطابقة متاحة فقط لمذكرات الاستلام والتركيب التي لديها رقم مالي.");
+    }
+    if (requiredFinancialNumber?.trim() && requiredFinancialNumber.trim() !== financeNumber) {
+      throw new Error("الرقم المالي المدخل لا يطابق الرقم المالي المسجل على المذكرة.");
+    }
     const [totals] = await tx
       .select({ total: sql<string>`coalesce(sum(${memoItems.quantity} * coalesce(${memoItems.unitPrice}, 0)), 0)` })
       .from(memoItems)
@@ -5039,23 +5058,13 @@ export async function reconcileMemo(memoId: number, matchedBy: number) {
       importedMemoKey?.[1] ||
       dateSuffixedMemoKey?.[1] ||
       internalWithoutLegacyPrefix;
-    const keys = [memo.invoiceNumber, memo.referenceNumber, displayMemoNumber, memo.memoNumber]
-      .filter(Boolean)
-      .map(value => String(value));
     const candidates = await tx
       .select()
       .from(financialEntries)
       .where(
         and(
           eq(financialEntries.warehouseId, memo.warehouseId),
-          or(
-            ...keys.flatMap(key => [
-              eq(financialEntries.entryNumber, key),
-              eq(financialEntries.invoiceNumber, key),
-              eq(financialEntries.referenceNumber, key),
-              eq(financialEntries.receiptMemoNumber, key),
-            ])
-          )
+          eq(financialEntries.referenceNumber, financeNumber)
         )
       )
       .limit(1);
@@ -5103,6 +5112,139 @@ export async function reconcileMemo(memoId: number, matchedBy: number) {
   });
 }
 
+export async function reconcileMemoAgainstOfficialList(
+  memoId: number,
+  matchedBy: number,
+  requiredFinancialNumber: string,
+  year: number
+) {
+  const db = await getDb();
+  if (!db) throw new Error("قاعدة البيانات غير متاحة حاليًا.");
+  return db.transaction(async tx => {
+    const [memo] = await tx.select({
+      id: memos.id,
+      type: memos.type,
+      notes: memos.notes,
+      status: memos.status,
+      warehouseId: memos.warehouseId,
+      memoNumber: memos.memoNumber,
+      referenceNumber: memos.referenceNumber,
+    }).from(memos).where(eq(memos.id, memoId)).limit(1);
+    if (!memo) throw new Error("المذكرة غير موجودة.");
+    const normalizeDigits = (value: string) => value
+      .replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 0x0660))
+      .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 0x06f0));
+    const financeNumber = memo.referenceNumber?.trim();
+    const classification = legacyMemoClassification(memo.type, memo.notes);
+    if (memo.status === "cancelled" || !financeNumber ||
+        (classification !== "purchase" && classification !== "transfer")) {
+      throw new Error("المطابقة متاحة فقط لمذكرات الاستلام والتركيب التي لديها رقم مالي.");
+    }
+    if (normalizeDigits(financeNumber) !== normalizeDigits(requiredFinancialNumber.trim())) {
+      throw new Error("الرقم المالي المدخل لا يطابق الرقم المسجل على المذكرة.");
+    }
+
+    const fromDate = new Date(Date.UTC(year, 0, 1));
+    const toDate = new Date(Date.UTC(year + 1, 0, 1));
+    const [officialRecord] = await tx.select().from(financeMemoRegister)
+      .where(and(
+        eq(financeMemoRegister.memoNumber, normalizeDigits(financeNumber)),
+        gte(financeMemoRegister.memoDate, fromDate),
+        lt(financeMemoRegister.memoDate, toDate),
+      ))
+      .orderBy(desc(financeMemoRegister.id))
+      .limit(1);
+    const status = officialRecord ? "matched" : "not_found";
+    await tx.delete(memoReconciliations).where(eq(memoReconciliations.memoId, memoId));
+    await tx.insert(memoReconciliations).values({
+      memoId,
+      financialEntryId: null,
+      financeMemoRegisterId: officialRecord?.id ?? null,
+      status,
+      differenceAmount: "0",
+      matchedBy,
+      matchedAt: new Date(),
+      notes: officialRecord
+        ? "تم العثور على رقم المذكرة في كشف المالية الرسمي؛ الكشف لا يتضمن مبلغًا للمقارنة."
+        : `رقم المذكرة غير موجود في كشف المالية الرسمي لسنة ${year}.`,
+    });
+    await writeAdminAudit(tx, {
+      actorId: matchedBy,
+      action: "memo_reconciled",
+      entityType: "memo",
+      entityId: memoId,
+      entityLabel: memo.memoNumber,
+      details: `مطابقة مع كشف أرقام المالية لسنة ${year}: ${status}.`,
+    });
+    return { status, officialRecord: officialRecord ?? null };
+  });
+}
+
+export async function reconcileEligibleFinanceMemos(
+  input: {
+    warehouseIds?: number[] | null;
+    financialNumber?: string;
+    folderNumber?: string;
+    year?: number;
+  },
+  matchedBy: number
+) {
+  const db = await getDb();
+  if (!db) throw new Error("قاعدة البيانات غير متاحة حاليًا.");
+  if (Array.isArray(input.warehouseIds) && input.warehouseIds.length === 0) {
+    return { total: 0, matched: 0, mismatch: 0, notFound: 0 };
+  }
+
+  const conditions = [
+    ne(memos.status, "cancelled"),
+    isNotNull(memos.referenceNumber),
+    sql`trim(${memos.referenceNumber}) <> ''`,
+  ];
+  if (input.financialNumber?.trim())
+    conditions.push(eq(memos.referenceNumber, input.financialNumber.trim()));
+  if (input.folderNumber?.trim())
+    conditions.push(eq(memos.folderNumber, input.folderNumber.trim()));
+  if (input.year) {
+    conditions.push(gte(memos.memoDate, new Date(Date.UTC(input.year, 0, 1))));
+    conditions.push(lt(memos.memoDate, new Date(Date.UTC(input.year + 1, 0, 1))));
+  }
+  if (input.warehouseIds)
+    conditions.push(inArray(memos.warehouseId, input.warehouseIds));
+
+  const candidates = await db
+    .select({
+      id: memos.id,
+      type: memos.type,
+      notes: memos.notes,
+      referenceNumber: memos.referenceNumber,
+      memoDate: memos.memoDate,
+    })
+    .from(memos)
+    .where(and(...conditions))
+    .orderBy(desc(memos.memoDate), desc(memos.id));
+  const eligible = candidates.filter(row => {
+    const classification = legacyMemoClassification(row.type, row.notes);
+    return classification === "purchase" || classification === "transfer";
+  });
+
+  let matched = 0;
+  let mismatch = 0;
+  let notFound = 0;
+  for (const memo of eligible) {
+    const effectiveYear = input.year ?? new Date(memo.memoDate).getFullYear();
+    const result = await reconcileMemoAgainstOfficialList(
+      memo.id,
+      matchedBy,
+      memo.referenceNumber ?? "",
+      effectiveYear
+    );
+    if (result.status === "matched") matched += 1;
+    else if (result.status === "mismatch") mismatch += 1;
+    else if (result.status === "not_found") notFound += 1;
+  }
+  return { total: eligible.length, matched, mismatch, notFound };
+}
+
 export async function getMemoReconciliation(memoId: number) {
   const db = await getDb();
   if (!db) return null;
@@ -5111,15 +5253,19 @@ export async function getMemoReconciliation(memoId: number) {
       id: memoReconciliations.id,
       memoId: memoReconciliations.memoId,
       financialEntryId: memoReconciliations.financialEntryId,
+      financeMemoRegisterId: memoReconciliations.financeMemoRegisterId,
       status: memoReconciliations.status,
       differenceAmount: memoReconciliations.differenceAmount,
       matchedAt: memoReconciliations.matchedAt,
       notes: memoReconciliations.notes,
       entryNumber: financialEntries.entryNumber,
       financialAmount: financialEntries.amount,
+      officialMemoNumber: financeMemoRegister.memoNumber,
+      officialMemoDate: financeMemoRegister.memoDate,
     })
     .from(memoReconciliations)
     .leftJoin(financialEntries, eq(memoReconciliations.financialEntryId, financialEntries.id))
+    .leftJoin(financeMemoRegister, eq(memoReconciliations.financeMemoRegisterId, financeMemoRegister.id))
     .where(eq(memoReconciliations.memoId, memoId))
     .limit(1);
   return row ?? null;
@@ -6322,10 +6468,11 @@ export async function listCoordinationIncoming(warehouseIds?: number[] | null) {
 export async function listFinanceReconciliationSummary(warehouseIds?: number[] | null) {
   const db = await getDb();
   if (!db) return [];
-  const conditions = warehouseIds?.length
+  if (Array.isArray(warehouseIds) && warehouseIds.length === 0) return [];
+  const conditions = warehouseIds != null
     ? [inArray(memos.warehouseId, warehouseIds)]
     : [];
-  return db
+  const rows = await db
     .select({
       reconciliationId: memoReconciliations.id,
       status: memoReconciliations.status,
@@ -6335,9 +6482,16 @@ export async function listFinanceReconciliationSummary(warehouseIds?: number[] |
       memoNumber: memos.memoNumber,
       sourceMemoNumber: memos.sourceMemoNumber,
       memoDate: memos.memoDate,
+      memoFinancialNumber: memos.referenceNumber,
+      memoType: memos.type,
+      memoNotes: memos.notes,
+      memoStatus: memos.status,
       invoiceNumber: memos.invoiceNumber,
       warehouseId: memos.warehouseId,
       warehouseName: warehouses.name,
+      financeMemoRegisterId: financeMemoRegister.id,
+      officialMemoNumber: financeMemoRegister.memoNumber,
+      officialMemoDate: financeMemoRegister.memoDate,
       financialEntryId: financialEntries.id,
       entryNumber: financialEntries.entryNumber,
       disbursementNumber: financialEntries.disbursementNumber,
@@ -6347,7 +6501,18 @@ export async function listFinanceReconciliationSummary(warehouseIds?: number[] |
     .from(memoReconciliations)
     .innerJoin(memos, eq(memoReconciliations.memoId, memos.id))
     .innerJoin(warehouses, eq(memos.warehouseId, warehouses.id))
+    .leftJoin(financeMemoRegister, eq(memoReconciliations.financeMemoRegisterId, financeMemoRegister.id))
     .leftJoin(financialEntries, eq(memoReconciliations.financialEntryId, financialEntries.id))
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(memoReconciliations.matchedAt), desc(memoReconciliations.id));
+  return rows
+    .filter(row => {
+      if (row.memoStatus === "cancelled" || !row.memoFinancialNumber?.trim()) return false;
+      const classification = legacyMemoClassification(row.memoType, row.memoNotes);
+      return classification === "purchase" || classification === "transfer";
+    })
+    .map(({ memoType, memoNotes, memoStatus, ...row }) => ({
+      ...row,
+      differenceAmount: row.financeMemoRegisterId ? null : row.differenceAmount,
+    }));
 }

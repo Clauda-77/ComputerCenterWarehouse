@@ -2411,6 +2411,12 @@ import {
   commitFinancialWorkbook,
   validateFinancialWorkbook,
 } from "./financialImport";
+import {
+  addManualFinanceMemoRegisterEntry,
+  commitFinanceMemoRegisterImport,
+  listFinanceMemoRegister,
+  validateFinanceMemoRegisterImport,
+} from "./financeMemoRegister";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { ENV } from "./_core/env";
 import { sdk } from "./_core/sdk";
@@ -3143,6 +3149,26 @@ export const appRouter = router({
       }),
   }),
   finance: router({
+    officialMemoList: protectedProcedure.query(() => listFinanceMemoRegister()),
+    validateOfficialMemoListImport: administratorProcedure
+      .input(z.object({
+        base64: z.string().min(1).max(40_000_000),
+        filename: z.string().trim().min(1).max(255),
+      }))
+      .mutation(({ input }) => validateFinanceMemoRegisterImport(input.base64, input.filename)),
+    commitOfficialMemoListImport: administratorProcedure
+      .input(z.object({
+        base64: z.string().min(1).max(40_000_000),
+        filename: z.string().trim().min(1).max(255),
+      }))
+      .mutation(({ ctx, input }) => commitFinanceMemoRegisterImport({ ...input, createdBy: ctx.user.id })),
+    addOfficialMemoListEntry: reviewerProcedure
+      .input(z.object({
+        serialNumber: z.string().trim().max(64).optional(),
+        memoNumber: z.string().trim().min(1).max(128),
+        memoDate: z.date(),
+      }))
+      .mutation(({ ctx, input }) => addManualFinanceMemoRegisterEntry({ ...input, createdBy: ctx.user.id })),
     entries: protectedProcedure.query(async ({ ctx }) => {
       const allowed = await getAccessibleWarehouseIds(ctx.user);
       return warehouseDb.listFinancialEntries(allowed);
@@ -3157,21 +3183,24 @@ export const appRouter = router({
     }),
     reconcileAll: reviewerProcedure.mutation(async ({ ctx }) => {
       const allowed = await getAccessibleWarehouseIds(ctx.user);
-      const memos = [
-        ...(await warehouseDb.listMemos("inbound")),
-        ...(await warehouseDb.listMemos("outbound")),
-      ].filter(memo => memo.status !== "cancelled" && (allowed === null || allowed.includes(memo.warehouseId)));
-      let matched = 0;
-      let mismatch = 0;
-      let notFound = 0;
-      for (const memo of memos) {
-        const result = await warehouseDb.reconcileMemo(memo.id, ctx.user.id);
-        if (result.status === "matched") matched += 1;
-        else if (result.status === "mismatch") mismatch += 1;
-        else if (result.status === "not_found") notFound += 1;
-      }
-      return { total: memos.length, matched, mismatch, notFound };
+      return warehouseDb.reconcileEligibleFinanceMemos(
+        { warehouseIds: allowed },
+        ctx.user.id
+      );
     }),
+    reconcileManual: reviewerProcedure
+      .input(z.object({
+        financialNumber: z.string().trim().min(1).max(100),
+        folderNumber: z.string().trim().min(1).max(100),
+        year: z.number().int().min(1900).max(2200),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const allowed = await getAccessibleWarehouseIds(ctx.user);
+        return warehouseDb.reconcileEligibleFinanceMemos(
+          { ...input, warehouseIds: allowed },
+          ctx.user.id
+        );
+      }),
     validateImport: administratorProcedure
       .input(z.object({
         base64: z.string().min(1).max(40_000_000),
@@ -3317,13 +3346,14 @@ export const appRouter = router({
   }),
   inventory: router({
     countMaterials: warehouseKeeperProcedure
-      .query(async ({ ctx }) => {
+      .input(z.object({ search: z.string().trim().max(160).optional() }))
+      .query(async ({ ctx, input }) => {
         const warehouseId = ctx.user.warehouseId;
         if (!warehouseId) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "لا يوجد مستودع محدد في جلسة المستخدم الحالية." });
         }
         await assertWarehouseAccess(ctx.user, warehouseId);
-        return inventoryCountDb.listInventoryCountMaterials(warehouseId);
+        return inventoryCountDb.listInventoryCountMaterials(warehouseId, input.search);
       }),
     counts: warehouseKeeperProcedure.query(async ({ ctx }) =>
       ctx.user.warehouseId
