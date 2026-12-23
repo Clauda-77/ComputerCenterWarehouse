@@ -2433,6 +2433,7 @@ import { getAlerts } from "./alerts";
 import { getLastBackupAt, isBackupOverdue } from "./backup";
 import { commitSqlImport, previewSqlImport } from "./sqlImport";
 import * as inventoryCountDb from "./inventoryCounts";
+import * as incomingTransfersDb from "./incomingTransfers";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 
 const withRoles = (...roles: WarehouseRole[]) =>
@@ -3146,6 +3147,36 @@ export const appRouter = router({
         const memo = await warehouseDb.getMemoDetails(input.id);
         await assertWarehouseAccess(ctx.user, memo.warehouseId);
         return warehouseDb.deleteMemo(input.id, ctx.user.id, ctx.user.role);
+      }),
+  }),
+  incomingTransfers: router({
+    pending: dataEntryProcedure.query(async ({ ctx }) => {
+      const warehouseId = ctx.user.warehouseId;
+      if (!warehouseId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "لا يوجد مستودع محدد في جلسة المستخدم الحالية.",
+        });
+      }
+      await assertWarehouseAccess(ctx.user, warehouseId);
+      return incomingTransfersDb.listIncomingTransferCandidates(warehouseId);
+    }),
+    import: dataEntryProcedure
+      .input(z.object({ sourceMemoId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        const warehouseId = ctx.user.warehouseId;
+        if (!warehouseId) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "لا يوجد مستودع محدد في جلسة المستخدم الحالية.",
+          });
+        }
+        await assertWarehouseAccess(ctx.user, warehouseId);
+        return incomingTransfersDb.importIncomingTransfer({
+          sourceMemoId: input.sourceMemoId,
+          targetWarehouseId: warehouseId,
+          createdBy: ctx.user.id,
+        });
       }),
   }),
   finance: router({

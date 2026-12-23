@@ -320,7 +320,7 @@ export type MaterialCardMovement = {
   folderNumber?: string | null;
   memoDate: Date | string | null;
   occurredAt: Date | string;
-  movementType: "opening" | "inbound" | "outbound" | "adjustment" | "transfer_in" | "transfer_out";
+  movementType: "opening" | "inbound" | "outbound" | "adjustment" | "inventory_count" | "transfer_in" | "transfer_out";
   quantityIn: string | number;
   quantityOut: string | number;
   partyName: string | null;
@@ -332,6 +332,7 @@ const movementLabel: Record<MaterialCardMovement["movementType"], string> = {
   inbound: "مذكرة استلام",
   outbound: "مذكرة تسليم",
   adjustment: "مذكرة تسوية",
+  inventory_count: "جرد فعلي",
   transfer_in: "تحويل وارد",
   transfer_out: "تحويل صادر",
 };
@@ -358,7 +359,7 @@ export function buildMaterialCardRows(movements: MaterialCardMovement[], opening
     new Date(movement.occurredAt).getTime() >= firstDayOfCurrentYear &&
     (
       movement.movementType === "opening" ||
-      (movement.movementType === "adjustment" && !movement.memoNumber && !movement.partyName)
+      ((movement.movementType === "adjustment" || movement.movementType === "inventory_count") && !movement.memoNumber && !movement.partyName)
     )
   );
   const annualInventoryCount = includesAnnualRollover

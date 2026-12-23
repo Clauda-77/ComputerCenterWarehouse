@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MemoPartyPicker } from "@/components/MemoPartyPicker";
 import { MemoQuickMaterialDialog } from "@/components/MemoQuickMaterialDialog";
+import IncomingTransferImport from "@/components/IncomingTransferImport";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { displayCode } from "@/lib/displayCode";
 import { displayMemoNumber } from "@/lib/memoNumber";
@@ -1695,6 +1696,7 @@ export default function MemosPage({
                     إنشاء مذكرة
                   </Button>
                 )}
+                {inbound && !inboundEntry && <IncomingTransferImport />}
               </div>
             </div>
             <div className="overflow-x-auto">
