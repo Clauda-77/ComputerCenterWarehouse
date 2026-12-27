@@ -5505,7 +5505,8 @@ export default function MemosPage({
                     إنشاء مذكرة
                   </Button>
                 )}
-                {inbound && !inboundEntry && <IncomingTransferImport />}
+                {inboundEntry  && <IncomingTransferImport />}
+                {/* {inbound && !inboundEntry && <IncomingTransferImport />} */}
               </div>
             </div>
             <div className="overflow-x-auto">

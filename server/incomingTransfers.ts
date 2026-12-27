@@ -173,7 +173,7 @@ export async function importIncomingTransfer(input: {
     if (!sourceItems.length) throw new Error("فاتورة التسليم لا تحتوي على مواد.");
 
     const folderNumber = source.folderNumber?.trim() || String(new Date(source.memoDate).getFullYear());
-    const memoNumber = await getNextMemoSerialNumber("inbound", "purchase", folderNumber);
+    const memoNumber = await getNextMemoSerialNumber("inbound", "return", folderNumber);
     const referenceNumber = source.referenceNumber?.trim() || source.invoiceNumber?.trim() || source.memoNumber;
     const postedAt = new Date();
 
@@ -196,7 +196,7 @@ export async function importIncomingTransfer(input: {
       invoiceDate: source.invoiceDate,
       referenceNumber,
       memoDate: source.memoDate,
-      notes: "__memo_classification:purchase__ استيراد فاتورة تسليم من مستودع آخر",
+      notes: "__memo_classification:return__ استيراد فاتورة تسليم من مستودع آخر",
       createdBy: input.createdBy,
     });
     const inboundMemoId = Number(insertedMemo[0].insertId);
