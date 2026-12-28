@@ -4249,30 +4249,59 @@ export async function listMaterialsPage(search = "", page = 1, pageSize = 20) {
     .select(columns)
     .from(materials)
     .orderBy(materials.id);
-  const materialMatchesSearch = (material: (typeof materialRows)[number]) =>
-    [material.code, material.name, material.barcode].some(value =>
-      String(value ?? "")
-        .toLocaleLowerCase("en-US")
-        .includes(query)
-    );
-  // const materialGroups = groupMaterialsByCode(materialRows).filter(
-  //   group => !query || group.rows.some(materialMatchesSearch)
-  // );
 
-  const materialGroups = query
-    ? materialRows
+
+    const materialMatchesSearch = (
+  material: (typeof materialRows)[number]
+) =>
+  [material.code, material.name, material.barcode].some(value =>
+    String(value ?? "")
+      .toLocaleLowerCase("en-US")
+      .includes(query)
+  );
+
+ 
+const materialGroups = query
+  ? materialRows
       .filter(materialMatchesSearch)
       .map(material => ({
         canonical: material,
         rows: [material],
       }))
-    : groupMaterialsByCode(materialRows);
-  const total = materialGroups.length;
-  const totalPages = Math.ceil(total / safePageSize);
-  const pageGroups = materialGroups.slice(
-    (safePage - 1) * safePageSize,
-    safePage * safePageSize
-  );
+  : groupMaterialsByCode(materialRows);
+
+const total = materialGroups.length;
+const totalPages = Math.ceil(total / safePageSize);
+const pageGroups = materialGroups.slice(
+  (safePage - 1) * safePageSize,
+  safePage * safePageSize
+);
+
+
+//   const materialMatchesSearch = (material: (typeof materialRows)[number]) =>
+//     [material.code, material.name, material.barcode].some(value =>
+//       String(value ?? "")
+//         .toLocaleLowerCase("en-US")
+//         .includes(query)
+//     );
+//   // const materialGroups = groupMaterialsByCode(materialRows).filter(
+//   //   group => !query || group.rows.some(materialMatchesSearch)
+//   // );
+
+// const materialGroups = query
+//   ? materialRows
+//       .filter(materialMatchesSearch)
+//       .map(material => ({
+//         canonical: material,
+//         rows: [material],
+//       }))
+//   : groupMaterialsByCode(materialRows);
+//   const total = materialGroups.length;
+//   const totalPages = Math.ceil(total / safePageSize);
+//   const pageGroups = materialGroups.slice(
+//     (safePage - 1) * safePageSize,
+//     safePage * safePageSize
+//   );
   if (!pageGroups.length)
     return { items: [], total, page: safePage, pageSize: safePageSize, totalPages };
 
