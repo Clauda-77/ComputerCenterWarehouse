@@ -4245,11 +4245,18 @@ export async function listMaterialsPage(search = "", page = 1, pageSize = 20) {
     isActive: materials.isActive,
   };
   const query = search.trim().toLocaleLowerCase("en-US");
-  const materialRows = await db
-    .select(columns)
-    .from(materials)
-    .orderBy(materials.id);
-
+  // const materialRows = await db
+  //   .select(columns)
+  //   .from(materials)
+  //   .orderBy(materials.id);
+const materialRows = await db
+  .select(columns)
+  .from(materials)
+  .orderBy(
+    sql`CAST(${materials.code} AS UNSIGNED)`,
+    materials.code,
+    materials.id
+  );
 
     const materialMatchesSearch = (
   material: (typeof materialRows)[number]
