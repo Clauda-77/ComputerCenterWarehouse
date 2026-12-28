@@ -3885,7 +3885,6 @@ export default function MemosPage({
       : outboundClassification;
   const automaticSerialNumber = true;
   const previousAutomaticSerialMode = useRef(automaticSerialNumber);
-  const [memoNotes, setMemoNotes] = useState("");
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const usePreview = isDevelopment && !isAuthenticated;
   // تشغيل المشروع محلياً لا يمنح صلاحية تغيير المستودع؛ المدير فقط يستطيع ذلك.
@@ -4109,7 +4108,6 @@ export default function MemosPage({
     setInvoiceDate("");
     setReferenceNumber("");
     setOutboundClassification("adjustment");
-    setMemoNotes("");
     setMaterialSearch("");
     setMemoGeneralSearch("");
     setMemoFinancialSearch("");
@@ -4292,8 +4290,6 @@ export default function MemosPage({
         : ""
     );
     setReferenceNumber(memo.referenceNumber ?? "");
-    // setMemoNotes(memo.notes ?? "");
-    setMemoNotes("");
 
     setLines(
       memo.items.map(item => ({
@@ -4449,7 +4445,7 @@ export default function MemosPage({
         ? new Date(`${invoiceDate}T00:00:00`)
         : undefined,
       referenceNumber: hasFinancialNumber ? normalizedFinancialNumber : undefined,
-      notes: `${memoClassificationLabel(draftClassification)} — ${memoClassificationDescription(draftClassification)}${memoNotes.trim() ? ` — ${memoNotes.trim()}` : ""}`,
+      notes: `${memoClassificationLabel(draftClassification)} — ${memoClassificationDescription(draftClassification)}`,
       items,
     };
     if (editTargetId !== null)
@@ -5042,62 +5038,6 @@ export default function MemosPage({
                       )}
                     </div>
                   ))}
-                </div>
-                <div className="grid shrink-0 gap-2 rounded-xl border border-[#bce2f3] bg-[#f7fdff] p-3 md:grid-cols-2">
-                  <div className="hidden">
-                    <Label className="text-[11px] text-[#4b7792]">
-                      نوع العملية
-                    </Label>
-                    {inbound ? (
-                      <select
-                        className="mt-1.5 h-9 w-full rounded-md border border-[#b8ddeb] bg-white px-2 text-sm font-semibold"
-                        value={entryClassification}
-                        onChange={event =>
-                          setEntryClassification(
-                            event.target.value as "new_receipt" | "returned_old"
-                          )
-                        }
-                      >
-                        <option value="new_receipt">
-                          استلام مواد جديدة — تدخل أول مرة للمستودع
-                        </option>
-                        <option value="returned_old">
-                          إدخال مواد قديمة — مواد مُرجعة
-                        </option>
-                      </select>
-                    ) : transferMode ? (
-                      <div className="mt-1.5 flex h-9 items-center rounded-md border border-[#b8ddeb] bg-white px-2 text-sm font-semibold">
-                        تركيب وتنسيق
-                      </div>
-                    ) : (
-                      <select
-                        className="mt-1.5 h-9 w-full rounded-md border border-[#b8ddeb] bg-white px-2 text-sm font-semibold"
-                        value={outboundClassification}
-                        onChange={event =>
-                          setOutboundClassification(
-                            event.target.value as "adjustment" | "transfer"
-                          )
-                        }
-                      >
-                        <option value="adjustment">تسليم — بلا سعر</option>
-                        <option value="transfer">تركيب وتنسيق</option>
-                      </select>
-                    )}
-                    <p className="mt-1 text-[10px] text-[#4b7792]">
-                      {memoClassificationDescription(draftClassification)}
-                    </p>
-                  </div>
-                  <div>
-                    <Label className="text-[11px] text-[#4b7792]">
-                      ملاحظات
-                    </Label>
-                    <Input
-                      className="mt-1.5 h-9 border-[#b8ddeb]"
-                      value={memoNotes}
-                      onChange={event => setMemoNotes(event.target.value)}
-                      placeholder="ملاحظات اختيارية"
-                    />
-                  </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
                   <Badge className="border-0 bg-[#e9f8ff] px-3 py-1.5 text-[#07518e] hover:bg-[#e9f8ff]">

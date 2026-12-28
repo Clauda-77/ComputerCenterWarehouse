@@ -200,6 +200,12 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
   const entryInvoiceNumber = memo.invoiceNumber?.trim()
     ? escapeHtml(memo.invoiceNumber)
     : "";
+  const entryOrderDate = memo.orderDate
+    ? escapeHtml(dateValue(memo.orderDate))
+    : "/&nbsp;&nbsp;/&nbsp;&nbsp;20";
+  const entryOrderNumber = memo.orderNumber?.trim()
+    ? escapeHtml(memo.orderNumber)
+    : "";
   const deliveryOrderNumber = memo.orderNumber?.trim()
     ? escapeHtml(memo.orderNumber)
     : "................................";
@@ -237,14 +243,6 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
   // }).join("");
   const orderDate = dateValue(memo.orderDate);
 
-  const memoNoteParts = (memo.notes || "")
-    .split(" — ")
-    .map(value => value.trim())
-    .filter(Boolean);
-
-  const generalMemoNotes =
-    memoNoteParts.length >= 3 ? memoNoteParts.slice(2).join(" — ") : "";
-
   const blankRow = (columnCount: number) =>
     `<tr>${Array.from({ length: columnCount }, () => "<td></td>").join("")}</tr>`;
 
@@ -255,15 +253,14 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
       const lineTotal =
         Number(item.quantity || 0) * Number(item.unitPrice || 0);
 
-      const description = item.notes?.trim() || item.description || "";
+      const description = item.description?.trim() || "";
 
       const cardNumber = item.cardNumber || "";
 
-      const generalNotes =
-        offset === 0 && index === 0 ? generalMemoNotes : "";
+      const materialNotes = item.notes?.trim() || "";
 
       if (isEntry) {
-        return `<tr><td>${offset + index + 1}</td><td>${escapeHtml(displayCode(item.code))}</td><td class="item-name">${escapeHtml(item.name)}${description ? `<br/>${escapeHtml(description)}` : ""}</td><td>${escapeHtml(item.unit)}</td><td>${escapeHtml(formatPrintNumber(item.quantity))}</td><td>${escapeHtml(cardNumber)}</td><td>${escapeHtml(generalNotes)}</td></tr>`;
+        return `<tr><td>${offset + index + 1}</td><td>${escapeHtml(displayCode(item.code))}</td><td class="item-name">${escapeHtml(item.name)}${description ? `<br/>${escapeHtml(description)}` : ""}</td><td>${escapeHtml(item.unit)}</td><td>${escapeHtml(formatPrintNumber(item.quantity))}</td><td>${escapeHtml(cardNumber)}</td><td>${escapeHtml(materialNotes)}</td></tr>`;
       }
 
       return `<tr>
@@ -280,7 +277,7 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
             : ""
         }
         <td>${escapeHtml(cardNumber)}</td>
-        <td>${escapeHtml(generalNotes)}</td>
+        <td>${escapeHtml(materialNotes)}</td>
       </tr>`;
     }).join("");
 
@@ -320,11 +317,10 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
       const code = item ? escapeHtml(displayCode(item.code)) : "";
       // const description = item ? escapeHtml(item.description || "") : "";
       const description = item
-        ? escapeHtml(item.notes?.trim() || item.description || "")
+        ? escapeHtml(item.description?.trim() || "")
         : "";
 
-      const notes =
-        item && offset === 0 && index === 0 ? escapeHtml(generalMemoNotes) : "";
+      const notes = item ? escapeHtml(item.notes?.trim() || "") : "";
 
       const unit = item ? escapeHtml(item.unit) : "";
       const quantity = item ? escapeHtml(formatPrintNumber(item.quantity)) : "";
@@ -383,10 +379,9 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
         return `<tr><td></td><td></td><td></td><td></td><td></td>${renderPriceGridCell("", 6, 2)}${renderPriceGridCell("", 8, 2)}<td></td><td></td></tr>`;
       const lineTotal =
         Number(item.quantity || 0) * Number(item.unitPrice || 0);
-      const description = item.notes?.trim() || item.description || "";
-      const generalNotes =
-        offset === 0 && index === 0 ? generalMemoNotes : "";
-      return `<tr><td>${offset + index + 1}</td><td>${escapeHtml(displayCode(item.code))}</td><td class="item-name">${escapeHtml(item.name)}${description ? `<br/>${escapeHtml(description)}` : ""}</td><td>${escapeHtml(item.unit)}</td><td>${escapeHtml(formatPrintNumber(item.quantity))}</td>${renderPriceGridCell(item.unitPrice, 6, 2)}${renderPriceGridCell(lineTotal || "", 8, 2)}<td>${escapeHtml(item.cardNumber || "")}</td><td>${escapeHtml(generalNotes)}</td></tr>`;
+      const description = item.description?.trim() || "";
+      const materialNotes = item.notes?.trim() || "";
+      return `<tr><td>${offset + index + 1}</td><td>${escapeHtml(displayCode(item.code))}</td><td class="item-name">${escapeHtml(item.name)}${description ? `<br/>${escapeHtml(description)}` : ""}</td><td>${escapeHtml(item.unit)}</td><td>${escapeHtml(formatPrintNumber(item.quantity))}</td>${renderPriceGridCell(item.unitPrice, 6, 2)}${renderPriceGridCell(lineTotal || "", 8, 2)}<td>${escapeHtml(item.cardNumber || "")}</td><td>${escapeHtml(materialNotes)}</td></tr>`;
     }).join("") +
     `<tr class="memo-total-row" style="font-weight:700"><td colspan="5">المجموع</td>${renderPriceGridCell("", 6, 2)}${renderPriceGridCell(items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0) || "", 8, 2)}<td colspan="2"></td></tr>`;
 
@@ -394,10 +389,9 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
     Array.from({ length: 11 }, (_, index) => {
       const item = items[index];
       if (!item) return blankRow(9);
-      const description = item.notes?.trim() || item.description || "";
-      const generalNotes =
-        offset === 0 && index === 0 ? generalMemoNotes : "";
-      return `<tr><td>${offset + index + 1}</td><td>${escapeHtml(displayCode(item.code))}</td><td class="item-name">${escapeHtml(item.name)}${description ? `<br/>${escapeHtml(description)}` : ""}</td><td>${escapeHtml(item.unit)}</td><td>${escapeHtml(formatPrintNumber(item.quantity))}</td><td>${escapeHtml(deliveryQuantityWords(item.quantity))}</td><td></td><td>${escapeHtml(item.cardNumber || "")}</td><td>${escapeHtml(generalNotes)}</td></tr>`;
+      const description = item.description?.trim() || "";
+      const materialNotes = item.notes?.trim() || "";
+      return `<tr><td>${offset + index + 1}</td><td>${escapeHtml(displayCode(item.code))}</td><td class="item-name">${escapeHtml(item.name)}${description ? `<br/>${escapeHtml(description)}` : ""}</td><td>${escapeHtml(item.unit)}</td><td>${escapeHtml(formatPrintNumber(item.quantity))}</td><td>${escapeHtml(deliveryQuantityWords(item.quantity))}</td><td></td><td>${escapeHtml(item.cardNumber || "")}</td><td>${escapeHtml(materialNotes)}</td></tr>`;
     }).join("");
 
   const renderTable = (items: MemoPrintItem[], offset: number) => {
@@ -465,7 +459,7 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
       : isTransfer
       ? `<footer class="memo-footer transfer-footer"><section class="transfer-signatures" style="display:flex;flex-direction:column;gap:5mm;margin-top:10mm"><div class="transfer-signature-row transfer-top-row" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12mm"><div style="min-height:25mm;text-align:right"><strong>القائم بالعمل</strong><p>الاسم :</p><p>التوقيع :</p></div><div style="min-height:25mm;text-align:right"><strong>المسؤول عن المادة التي تم إصلاحها أو صيانتها</strong><p>الاسم :</p><p>التوقيع :</p></div><div style="min-height:25mm;text-align:right"><strong>رئيس اللوازم</strong><p>الاسم :</p><p>التوقيع :</p></div></div><p class="transfer-receipt" style="margin:0;text-align:center;font-weight:700;transform:translateX(4mm)">تم استلام القطع المنسقة والمبينة أعلاه وسجلت في بطاقتها.</p><div class="transfer-signature-row transfer-bottom-row" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12mm"><div style="min-height:25mm;text-align:right"><strong>أمين المستودع</strong><p>الاسم :</p><p>التوقيع :</p></div><div style="min-height:25mm;text-align:right"><strong>مصدق المدير المختص</strong><p>الاسم :</p><p>التوقيع :</p></div></div></section></footer>`
       : isEntry
-      ? `<footer class="memo-footer entry-footer"><p style="margin:2mm 0">فقط كمية وقدرها ${escapeHtml(entryItemCountText)} وقيمتها مبلغ ....................................................</p><p style="margin:2mm 0">تم استلام المواد المبينة أعلاه وفقاً للمواصفات المحددة في الفاتورة رقم&nbsp;&nbsp;(${entryInvoiceNumber})&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${entryInvoiceDate}</p><p style="margin:2mm 0">وتم تسجيلها في بطاقات المستودع المشار إليها</p><section class="signature-area entry-signature-area" style="grid-template-columns:1fr 1fr;direction:ltr;gap:0;margin:8mm auto 0;width:64%"><div class="storekeeper" style="text-align:right;direction:rtl"><p>أمين المستودع</p><p>الاسم:</p><p>التوقيع:</p></div><div class="recipient" style="text-align:right;direction:rtl"><p>المسلم</p><p>الاسم:</p><p>التوقيع:</p></div></section></footer>`
+      ? `<footer class="memo-footer entry-footer"><p style="margin:2mm 0">فقط كمية وقدرها ${escapeHtml(entryItemCountText)} وقيمتها مبلغ ....................................................</p><p style="margin:2mm 0">تم استلام المواد المبينة أعلاه وفقاً للمواصفات المحددة في الفاتورة رقم&nbsp;&nbsp;(${entryOrderNumber})&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${entryOrderDate}</p><p style="margin:2mm 0">وتم تسجيلها في بطاقات المستودع المشار إليها</p><section class="signature-area entry-signature-area" style="grid-template-columns:1fr 1fr;direction:ltr;gap:0;margin:8mm auto 0;width:64%"><div class="storekeeper" style="text-align:right;direction:rtl"><p>أمين المستودع</p><p>الاسم:</p><p>التوقيع:</p></div><div class="recipient" style="text-align:right;direction:rtl"><p>المسلم</p><p>الاسم:</p><p>التوقيع:</p></div></section></footer>`
       : isPurchase
       ? `<footer class="memo-footer purchase-footer"><p style="margin:2mm 0">فقط كمية وقدرها ${escapeHtml(purchaseItemCountText)} وقيمتها مبلغ ${escapeHtml(purchaseTotalText)}</p><p style="margin:2mm 0">تم استلام المواد المبينة أعلاه وفقاً للمواصفات المحددة في الفاتورة رقم&nbsp;&nbsp;(${purchaseInvoiceNumber})&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${purchaseInvoiceDate}</p><p style="margin:2mm 0">ويجري استلامها في المستودع وتم تسجيلها في بطاقات المستودع المشار إليها</p><section class="signature-area purchase-signature-area" style="grid-template-columns:1fr 1fr;direction:ltr;gap:0;margin:8mm auto 0;width:64%"><div class="storekeeper" style="text-align:right;direction:rtl"><p>أمين المستودع المستلم</p><p>الاسم:</p><p>التوقيع:</p></div><div class="recipient" style="text-align:right;direction:rtl"><p>المسلم</p><p>الاسم:</p><p>التوقيع:</p></div></section></footer>`
       : `<footer class="memo-footer"><div class="total-line"><strong>قيمة مجموعها :</strong><span>${showPrices ? escapeHtml(formatPrintNumber(memo.items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0) || "")) : ""}</span></div><p>${footerAction} :</p><p>تم تسجيل المواد المبينة أعلاه في بطاقات المستودع أصولاً</p><p>وتم تسجيلها في بطاقات المستودع أصولاً</p><section class="signature-area"><div class="storekeeper"><p>أمين المستودع</p><p>الاسم :</p><p>التوقيع :</p></div><div class="recipient"><p>${recipientLabel} :</p><p>الاسم :</p><p>الوظيفة :</p><p>التوقيع :</p></div></section></footer>`;
@@ -483,12 +477,12 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
         ? isTransfer
           ? `<p class="memo-intro transfer-intro" style="text-align:center;direction:rtl;white-space:pre-wrap">بتاريخ ${escapeHtml(transferMemoDate)} تم تركيب المواد المبينة فيما يلي والواردة بموجب الفاتورة رقم ( ${transferInvoiceNumber} ) تاريخ ${escapeHtml(transferInvoiceDate)} من ${transferPartyName} وركبت على المادة رقم             نوع        والعائدة           وسلمت القطع التبديلية المنسقة إلى أمين مستودع المواد التالفة كما يلي:</p>`
           : isEntry
-            ? `<p class="memo-intro entry-intro">إن المواد المذكورة أدناه وردت من&nbsp;&nbsp;${escapeHtml(memo.partyName?.trim() || "")}<br/>بموجب الفاتورة رقم&nbsp;&nbsp;(${entryInvoiceNumber})&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${entryInvoiceDate}</p>`
+            ? `<p class="memo-intro entry-intro">إن المواد المذكورة أدناه وردت من&nbsp;&nbsp;${escapeHtml(memo.partyName?.trim() || "")}<br/>بموجب الفاتورة رقم&nbsp;&nbsp;(${entryOrderNumber})&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${entryOrderDate}</p>`
           : isPurchase
             ? `<p class="memo-intro purchase-intro">إن المواد المذكورة أدناه وردت من&nbsp;&nbsp;${purchasePartyName}&nbsp;&nbsp;التاريخ&nbsp;&nbsp;${purchaseMemoDate}</p><p class="memo-reference purchase-reference">بموجب الفاتورة رقم&nbsp;&nbsp;(${purchaseInvoiceNumber})&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${purchaseInvoiceDate}</p>`
           : inbound
             ? `<p class="memo-intro">إن المواد المذكورة أدناه ${partyPhrase}&nbsp;&nbsp;${escapeHtml(memo.partyName)}</p><p class="memo-reference">بموجب ${referenceLabel}&nbsp;&nbsp;${escapeHtml(memo.referenceNumber || "")}&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${escapeHtml(memoDate)}<br/>وبموجب رقم الطلب&nbsp;&nbsp;${escapeHtml(memo.orderNumber)}&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${escapeHtml(orderDate)}</p>`
-            : `<p class="memo-intro delivery-intro">تم تسليم المواد المذكورة إلى ${escapeHtml(memo.partyName?.trim() || "............................")}</p><p class="memo-reference delivery-reference">بموجب الفاتورة رقم&nbsp;&nbsp;(${deliveryOrderNumber})&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${deliveryOrderDate}</p>`
+            : `<p class="memo-intro delivery-intro">تم تسليم المواد المذكورة إلى ${escapeHtml(memo.partyName?.trim() || "............................")}</p><p class="memo-reference delivery-reference">بموجب طلب مواد / فاتورة بيع رقم&nbsp;&nbsp;(${deliveryOrderNumber})&nbsp;&nbsp;تاريخ&nbsp;&nbsp;${deliveryOrderDate}</p>`
         : "";
       return `<main class="memo-sheet${isTransfer ? " transfer-memo" : ""} ${isFirst ? "memo-first-page" : "memo-continuation-page"}">${renderHeader(pageIndex)}${intro}${renderTable(items, pageIndex * rowsPerPage)}${renderFooter()}</main>`;
     })
@@ -507,7 +501,25 @@ export function buildMemoPrintHtml(memo: PrintableMemo) {
   ${purchaseTableStyles}
   ${isPurchase ? ".purchase-footer{font-size:18px;line-height:1.6}@media print{.purchase-footer{font-size:12px;line-height:1.35}}" : ""}
   ${isEntry ? ".entry-footer{font-size:18px;line-height:1.6}@media print{.entry-footer{font-size:12px;line-height:1.35}}" : ""}
-  .delivery-recipient,.delivery-storekeeper{direction:rtl;text-align:right}</style></head><body>
+  .delivery-intro,.delivery-reference{font-size:20px}.delivery-recipient,.delivery-storekeeper{direction:rtl;text-align:right}
+  @media print{
+    @page{margin:0}
+    .preview-toolbar{display:none!important}
+    .memo-sheet{display:block!important;width:${pageWidth};height:${pageHeight};min-height:${pageHeight};margin:0;background:#fff;box-shadow:none;padding:16mm 13mm 14mm 24mm;font-size:15px;line-height:1.8}
+    .memo-header{padding-left:10mm}
+    .purchase-memo-header{grid-template-columns:1.08fr 1fr 1.08fr;column-gap:10mm;padding-left:6mm}
+    .government{font-size:23px}.government-lines span{font-size:18px;margin-top:1mm}
+    .purchase-memo-header .memo-title{padding-top:9px}.purchase-memo-header .memo-meta{padding-top:1mm}
+    .memo-title{padding-top:13px}.memo-title h1{font-size:26px}.memo-title p{margin:5px 0 0;font-size:15px}
+    .memo-meta{font-size:17px;line-height:1.85}
+    .memo-intro{margin:23px 0 5px;font-size:18px}.memo-reference{margin:0 0 21px;font-size:17px;line-height:1.9}
+    .delivery-intro,.delivery-reference{font-size:20px}
+    .transfer-signatures{gap:20mm 25mm;margin-top:18mm;font-size:15px}.transfer-footer{font-size:15px;line-height:1.8}
+    .official-table th,.official-table td{padding:3px}.official-table th{font-size:15px;line-height:1.25}.official-table td{height:25px;font-size:14px}
+    .transfer-table{font-size:12px}.transfer-table th,.transfer-table td{padding:2px 1px}.transfer-table th{font-size:11px;line-height:1.1}.transfer-table td{height:23px;font-size:11px}
+    .memo-footer{font-size:17px;line-height:2}.memo-footer p{margin:6px 0}.total-line{margin:9mm 0 13mm}.signature-area{margin-top:46mm}
+    .delivery-footer{font-size:14px;line-height:1.55}.delivery-footer p{margin:2mm 0}
+  }</style></head><body>
   <header class="preview-toolbar"><div><strong>معاينة قبل الطباعة — ${title}</strong><span>كل صفحة تحتوي على 11 بندًا. تنقّل بين الصفحات ثم اضغط «إرسال إلى الطابعة».</span></div><div class="preview-actions"><div class="preview-page-controls"><button id="previous-page" type="button">السابق</button><span id="page-indicator">صفحة 1 من ${pageItems.length}</span><button id="next-page" type="button">التالي</button></div><button id="close-preview" type="button">إغلاق</button><button id="print-now" class="print-now" type="button">إرسال إلى الطابعة</button></div></header>
   ${pages}
   <script>const pages=Array.from(document.querySelectorAll(".memo-sheet"));let currentPage=0;const previousPage=document.getElementById("previous-page"),nextPage=document.getElementById("next-page"),pageIndicator=document.getElementById("page-indicator");const showPage=(index)=>{currentPage=Math.max(0,Math.min(index,pages.length-1));pages.forEach((page,pageIndex)=>{page.style.display=pageIndex===currentPage?"block":"none"});pageIndicator.textContent="صفحة "+(currentPage+1)+" من "+pages.length;previousPage.disabled=currentPage===0;nextPage.disabled=currentPage===pages.length-1};previousPage.addEventListener("click",()=>showPage(currentPage-1));nextPage.addEventListener("click",()=>showPage(currentPage+1));document.getElementById("print-now").addEventListener("click",()=>{pages.forEach(page=>{page.style.display="block"});window.focus();window.print();showPage(currentPage)});document.getElementById("close-preview").addEventListener("click",()=>window.close());showPage(0);window.focus()</script></body></html>`;
