@@ -141,8 +141,7 @@ function buildReportRows(
       return [
         serial,
         displayCode(row.code),
-        row.name,
-        row.description || "",
+        [row.name, row.description].filter(Boolean).join(" — "),
         row.unit,
         "",
         row.unit,
@@ -170,6 +169,13 @@ function buildReportRows(
       "",
     ];
   });
+  if (mode === "inventory" && rows.length < MATERIALS_PER_PAGE) {
+    rows.push(
+      ...Array.from({ length: MATERIALS_PER_PAGE - rows.length }, () =>
+        Array<string>(16).fill("")
+      )
+    );
+  }
   return { scoped, rows };
 }
 

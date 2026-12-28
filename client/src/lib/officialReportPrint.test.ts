@@ -50,6 +50,16 @@ describe("النماذج المالية الرسمية", () => {
     ["⏮ الأولى", "◀ السابقة", "التالية ▶", "الأخيرة ⏭", "صفحة 2 من 350", "report-first", "report-last"].forEach(fragment => expect(html).toContain(fragment));
   });
 
+
+  it("يعرض اسم المادة ووصفها في خلية واحدة ضمن تقرير الجرد", () => {
+    const write = vi.fn();
+    const page = { document: { write, close: vi.fn() } } as unknown as Window;
+    renderOfficialReport(page, { title: "جدول الجرد", dateRange: "", type: "inventory", rows: [[1, "1001", "حاسوب — محمول", "عدد", "", "عدد", 1, "عدد", 1, "", "", "", "", "", ""]] });
+    const html = String(write.mock.calls[0]?.[0] ?? "");
+    expect(html).toContain("اسمها وأوصافها");
+    expect(html).toContain("حاسوب — محمول");
+  });
+
   it("يعيد ربط زر التالية بعد تحديث صفحة المعاينة من دون كتابة النافذة مجددًا", () => {
     const navigate = vi.fn();
     const root = { innerHTML: "" };

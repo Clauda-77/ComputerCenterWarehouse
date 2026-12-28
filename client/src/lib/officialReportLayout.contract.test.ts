@@ -90,7 +90,9 @@ describe("عقد طباعة النماذج الرسمية غير التابعة 
     const inventory = htmlFor("inventory", [[1, "1111", "مادة", "", "عدد", "", "عدد", 1, "", "", "", "", "", "", ""]]);
     const movement = htmlFor("monthlyMovement", [[1, "1111", "مادة", "", 5, 0, 0, 0, 5, ""]]);
     ["جدول الجرد", "سعر", "الفروق الجردية", "الأسباب والمبررات", "رأي أمين المستودع", "رأي رئيس المستودع", "ملاحظات"].forEach(label => expect(inventory).toContain(label));
-    expect(inventory.match(/<col style=/g)).toHaveLength(17);
+    expect(inventory.match(/<col style=/g)).toHaveLength(16);
+    expect(inventory).toContain("اسمها وأوصافها");
+    expect(inventory).not.toContain(">أوصافها</th>");
     expect(inventory).toContain("@page{size:A4 landscape;margin:4mm}");
     expect(inventory).toContain(".inventory-signatures{display:grid;grid-template-columns:1fr 1.7fr 1.3fr .8fr .8fr;gap:4px;");
     expect(inventory).toContain("thead{display:table-header-group}");
