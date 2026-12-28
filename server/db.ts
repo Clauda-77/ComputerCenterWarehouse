@@ -3841,9 +3841,9 @@ export async function getWarehouseStatistics(
           inventoryBalances,
           allowedWarehouseIds
             ? and(
-                eq(inventoryBalances.materialId, materials.id),
-                inArray(inventoryBalances.warehouseId, allowedWarehouseIds)
-              )
+              eq(inventoryBalances.materialId, materials.id),
+              inArray(inventoryBalances.warehouseId, allowedWarehouseIds)
+            )
             : eq(inventoryBalances.materialId, materials.id)
         )
         .where(eq(materials.isActive, true))
@@ -4053,21 +4053,21 @@ export async function getWarehouseDashboard(
     db.select({ value: count() }).from(materials),
     scoped
       ? db
-          .select({ value: count() })
-          .from(warehouses)
-          .where(inArray(warehouses.id, scoped))
+        .select({ value: count() })
+        .from(warehouses)
+        .where(inArray(warehouses.id, scoped))
       : db.select({ value: count() }).from(warehouses),
     scoped
       ? db
-          .select({ value: count() })
-          .from(inventoryBalances)
-          .where(inArray(inventoryBalances.warehouseId, scoped))
+        .select({ value: count() })
+        .from(inventoryBalances)
+        .where(inArray(inventoryBalances.warehouseId, scoped))
       : db.select({ value: count() }).from(inventoryBalances),
     scoped
       ? db
-          .select({ value: count() })
-          .from(memos)
-          .where(inArray(memos.warehouseId, scoped))
+        .select({ value: count() })
+        .from(memos)
+        .where(inArray(memos.warehouseId, scoped))
       : db.select({ value: count() }).from(memos),
     db
       .select({ value: count() })
@@ -4079,9 +4079,9 @@ export async function getWarehouseDashboard(
       .where(
         scoped
           ? and(
-              lt(inventoryBalances.onHandQuantity, materials.minimumStock),
-              inArray(inventoryBalances.warehouseId, scoped)
-            )
+            lt(inventoryBalances.onHandQuantity, materials.minimumStock),
+            inArray(inventoryBalances.warehouseId, scoped)
+          )
           : lt(inventoryBalances.onHandQuantity, materials.minimumStock)
       ),
     db
@@ -4245,25 +4245,70 @@ export async function listMaterialsPage(search = "", page = 1, pageSize = 20) {
     isActive: materials.isActive,
   };
   const query = search.trim().toLocaleLowerCase("en-US");
-  const materialRows = await db
-    .select(columns)
-    .from(materials)
-    .orderBy(materials.id);
-  const materialMatchesSearch = (material: (typeof materialRows)[number]) =>
-    [material.code, material.name, material.barcode].some(value =>
-      String(value ?? "")
-        .toLocaleLowerCase("en-US")
-        .includes(query)
-    );
-  const materialGroups = groupMaterialsByCode(materialRows).filter(
-    group => !query || group.rows.some(materialMatchesSearch)
+  // const materialRows = await db
+  //   .select(columns)
+  //   .from(materials)
+  //   .orderBy(materials.id);
+const materialRows = await db
+  .select(columns)
+  .from(materials)
+  .orderBy(
+    sql`CAST(${materials.code} AS UNSIGNED)`,
+    materials.code,
+    materials.id
   );
-  const total = materialGroups.length;
-  const totalPages = Math.ceil(total / safePageSize);
-  const pageGroups = materialGroups.slice(
-    (safePage - 1) * safePageSize,
-    safePage * safePageSize
+
+    const materialMatchesSearch = (
+  material: (typeof materialRows)[number]
+) =>
+  [material.code, material.name, material.barcode].some(value =>
+    String(value ?? "")
+      .toLocaleLowerCase("en-US")
+      .includes(query)
   );
+
+ 
+const materialGroups = query
+  ? materialRows
+      .filter(materialMatchesSearch)
+      .map(material => ({
+        canonical: material,
+        rows: [material],
+      }))
+  : groupMaterialsByCode(materialRows);
+
+const total = materialGroups.length;
+const totalPages = Math.ceil(total / safePageSize);
+const pageGroups = materialGroups.slice(
+  (safePage - 1) * safePageSize,
+  safePage * safePageSize
+);
+
+
+//   const materialMatchesSearch = (material: (typeof materialRows)[number]) =>
+//     [material.code, material.name, material.barcode].some(value =>
+//       String(value ?? "")
+//         .toLocaleLowerCase("en-US")
+//         .includes(query)
+//     );
+//   // const materialGroups = groupMaterialsByCode(materialRows).filter(
+//   //   group => !query || group.rows.some(materialMatchesSearch)
+//   // );
+
+// const materialGroups = query
+//   ? materialRows
+//       .filter(materialMatchesSearch)
+//       .map(material => ({
+//         canonical: material,
+//         rows: [material],
+//       }))
+//   : groupMaterialsByCode(materialRows);
+//   const total = materialGroups.length;
+//   const totalPages = Math.ceil(total / safePageSize);
+//   const pageGroups = materialGroups.slice(
+//     (safePage - 1) * safePageSize,
+//     safePage * safePageSize
+//   );
   if (!pageGroups.length)
     return { items: [], total, page: safePage, pageSize: safePageSize, totalPages };
 
@@ -5046,7 +5091,7 @@ export async function reconcileMemo(
     const financeNumber = memo.referenceNumber?.trim();
     const classification = legacyMemoClassification(memo.type, memo.notes);
     if (memo.status === "cancelled" || !financeNumber ||
-        (classification !== "purchase" && classification !== "transfer")) {
+      (classification !== "purchase" && classification !== "transfer")) {
       throw new Error("المطابقة متاحة فقط لمذكرات الاستلام والتركيب التي لديها رقم مالي.");
     }
     if (requiredFinancialNumber?.trim() && requiredFinancialNumber.trim() !== financeNumber) {
@@ -5145,7 +5190,7 @@ export async function reconcileMemoAgainstOfficialList(
     const financeNumber = memo.referenceNumber?.trim();
     const classification = legacyMemoClassification(memo.type, memo.notes);
     if (memo.status === "cancelled" || !financeNumber ||
-        (classification !== "purchase" && classification !== "transfer")) {
+      (classification !== "purchase" && classification !== "transfer")) {
       throw new Error("المطابقة متاحة فقط لمذكرات الاستلام والتركيب التي لديها رقم مالي.");
     }
     if (normalizeDigits(financeNumber) !== normalizeDigits(requiredFinancialNumber.trim())) {
@@ -5305,7 +5350,7 @@ export async function getNextMemoSerialNumber(
   // يكون حرًا فعليًا في المجلد، لا رقم النوع التالي فقط.
   return String(
     nextAvailableMemoSerial(rows, type, classification) ??
-      MEMOS_PER_FOLDER + 1
+    MEMOS_PER_FOLDER + 1
   );
 }
 
@@ -5419,17 +5464,17 @@ export async function createMemo(input: {
     //   );
 
     const sameClassificationRows = sameNumberRows.filter(row =>
-  classifyMemo({
-    type: row.type,
-    notes: row.notes,
-    classification: undefined,
-  }) === input.classification
-);
+      classifyMemo({
+        type: row.type,
+        notes: row.notes,
+        classification: undefined,
+      }) === input.classification
+    );
 
-if (sameClassificationRows.length > 0)
-  throw new Error(
-    `رقم المذكرة ${memoNumber} مستخدم مسبقًا في المجلد ${folderNumber} لنوع المذكرة نفسه. اختر رقمًا آخر أو حدّث النموذج ليقترح الرقم الحر التالي.`
-  );
+    if (sameClassificationRows.length > 0)
+      throw new Error(
+        `رقم المذكرة ${memoNumber} مستخدم مسبقًا في المجلد ${folderNumber} لنوع المذكرة نفسه. اختر رقمًا آخر أو حدّث النموذج ليقترح الرقم الحر التالي.`
+      );
     {
       const previousRows = await tx
         .select({
@@ -5491,26 +5536,26 @@ if (sameClassificationRows.length > 0)
     let result;
     try {
       result = await tx.insert(memos).values({
-      type: input.type,
-      memoNumber,
-      status,
-      approvedBy: input.createdBy,
-      approvedAt: postedAt,
-      reviewedBy: input.createdBy,
-      reviewedAt: postedAt,
-      warehouseId: input.warehouseId,
-      partyId: input.partyId ?? null,
-      destinationWarehouseId: input.destinationWarehouseId ?? null,
-      folderNumber: folderNumber || null,
-      orderNumber: input.orderNumber?.trim() || null,
-      orderDate: input.orderDate ?? null,
-      invoiceNumber: requiresFinancialNumber
-        ? input.invoiceNumber?.trim() || null
-        : null,
-      invoiceDate: requiresFinancialNumber ? input.invoiceDate ?? null : null,
-      referenceNumber: financialNumber,
-      memoDate: input.memoDate,
-      notes: `__memo_classification:${input.classification}__${input.notes?.trim() ? ` ${input.notes.trim()}` : ""}`,
+        type: input.type,
+        memoNumber,
+        status,
+        approvedBy: input.createdBy,
+        approvedAt: postedAt,
+        reviewedBy: input.createdBy,
+        reviewedAt: postedAt,
+        warehouseId: input.warehouseId,
+        partyId: input.partyId ?? null,
+        destinationWarehouseId: input.destinationWarehouseId ?? null,
+        folderNumber: folderNumber || null,
+        orderNumber: input.orderNumber?.trim() || null,
+        orderDate: input.orderDate ?? null,
+        invoiceNumber: requiresFinancialNumber
+          ? input.invoiceNumber?.trim() || null
+          : null,
+        invoiceDate: requiresFinancialNumber ? input.invoiceDate ?? null : null,
+        referenceNumber: financialNumber,
+        memoDate: input.memoDate,
+        notes: `__memo_classification:${input.classification}__${input.notes?.trim() ? ` ${input.notes.trim()}` : ""}`,
         createdBy: input.createdBy,
       });
     } catch (error) {
@@ -5793,7 +5838,7 @@ export async function updateMemo(input: {
       memo.memoNumber === memoNumber &&
       (memo.folderNumber ?? "") === folderNumber &&
       memoPageCount(Number(currentItemsCount?.itemCount ?? 0)) ===
-        updatedPageCount;
+      updatedPageCount;
     if (
       otherMemos.some(row =>
         memoSerialRangesOverlap(
@@ -6061,97 +6106,97 @@ export async function listInventoryBalances(options?: {
   ]);
 
   const inventoryRows = pageMaterials.map(material => {
-      const balances = balanceRows.filter(
-        row => row.materialId === material.id
-      );
-      const movements = movementRows.filter(
-        row => row.materialId === material.id
-      );
-      const openingMovements = openingMovementRows.filter(
-        row => row.materialId === material.id
-      );
-      const quantities = movements.reduce(
-        (total, row) => {
-          const quantityIn = Number(row.quantityIn ?? 0);
-          const quantityOut = Number(row.quantityOut ?? 0);
-          const notes = row.notes ?? "";
-          if (
-            row.movementType === "inbound" ||
-            row.movementType === "transfer_in"
-          )
-            total.inbound += quantityIn;
-          if (
-            row.movementType === "outbound" ||
-            row.movementType === "transfer_out"
-          )
-            total.outbound += quantityOut;
-          if (row.movementType === "inbound" && notes.includes("استلام"))
-            total.receipt += quantityIn;
-          if (
-            row.movementType === "inbound" &&
-            (notes.includes("إدخال") || notes.includes("إرجاع"))
-          )
-            total.returned += quantityIn;
-          return total;
-        },
-        { inbound: 0, outbound: 0, receipt: 0, returned: 0 }
-      );
-      const locations = Array.from(
-        new Set(
-          balances
-            .map(row => row.partyName || row.warehouseName)
-            .filter(Boolean)
+    const balances = balanceRows.filter(
+      row => row.materialId === material.id
+    );
+    const movements = movementRows.filter(
+      row => row.materialId === material.id
+    );
+    const openingMovements = openingMovementRows.filter(
+      row => row.materialId === material.id
+    );
+    const quantities = movements.reduce(
+      (total, row) => {
+        const quantityIn = Number(row.quantityIn ?? 0);
+        const quantityOut = Number(row.quantityOut ?? 0);
+        const notes = row.notes ?? "";
+        if (
+          row.movementType === "inbound" ||
+          row.movementType === "transfer_in"
         )
-      );
-      const firstBalance = balances[0];
-      const storedOpeningQuantity = balances.reduce(
-        (total, row) => total + Number(row.openingQuantity ?? 0),
-        0
-      );
-      const openingQuantity =
-        storedOpeningQuantity +
-        (options?.fromDate
-          ? openingMovements.reduce(
-            (total, row) =>
-              total +
-              Number(row.quantityIn ?? 0) -
-              Number(row.quantityOut ?? 0),
-            0
-          )
-          : 0);
-      const periodInbound = movements.reduce(
-        (total, row) => total + Number(row.quantityIn ?? 0),
-        0
-      );
-      const periodOutbound = movements.reduce(
-        (total, row) => total + Number(row.quantityOut ?? 0),
-        0
-      );
-      const remainingQuantity =
-        openingQuantity + periodInbound - periodOutbound;
-      return {
-        id: firstBalance?.id ?? -material.id,
-        materialId: material.id,
-        materialIds: [material.id],
-        warehouseId: firstBalance?.warehouseId ?? 0,
-        partyId: firstBalance?.partyId ?? null,
-        code: material.code,
-        name: material.name,
-        description: material.description,
-        unit: material.unit,
-        openingQuantity: String(openingQuantity),
-        onHandQuantity: String(remainingQuantity),
-        minimumStock: material.minimumStock,
-        warehouseName:
-          locations.length <= 1
-            ? (locations[0] ?? "")
-            : "متعدد الجهات / المستودعات",
-        partyName: null,
-        inboundQuantity: String(quantities.inbound),
-        receiptQuantity: String(quantities.receipt),
-        returnQuantity: String(quantities.returned),
-        outboundQuantity: String(quantities.outbound),
-      };
+          total.inbound += quantityIn;
+        if (
+          row.movementType === "outbound" ||
+          row.movementType === "transfer_out"
+        )
+          total.outbound += quantityOut;
+        if (row.movementType === "inbound" && notes.includes("استلام"))
+          total.receipt += quantityIn;
+        if (
+          row.movementType === "inbound" &&
+          (notes.includes("إدخال") || notes.includes("إرجاع"))
+        )
+          total.returned += quantityIn;
+        return total;
+      },
+      { inbound: 0, outbound: 0, receipt: 0, returned: 0 }
+    );
+    const locations = Array.from(
+      new Set(
+        balances
+          .map(row => row.partyName || row.warehouseName)
+          .filter(Boolean)
+      )
+    );
+    const firstBalance = balances[0];
+    const storedOpeningQuantity = balances.reduce(
+      (total, row) => total + Number(row.openingQuantity ?? 0),
+      0
+    );
+    const openingQuantity =
+      storedOpeningQuantity +
+      (options?.fromDate
+        ? openingMovements.reduce(
+          (total, row) =>
+            total +
+            Number(row.quantityIn ?? 0) -
+            Number(row.quantityOut ?? 0),
+          0
+        )
+        : 0);
+    const periodInbound = movements.reduce(
+      (total, row) => total + Number(row.quantityIn ?? 0),
+      0
+    );
+    const periodOutbound = movements.reduce(
+      (total, row) => total + Number(row.quantityOut ?? 0),
+      0
+    );
+    const remainingQuantity =
+      openingQuantity + periodInbound - periodOutbound;
+    return {
+      id: firstBalance?.id ?? -material.id,
+      materialId: material.id,
+      materialIds: [material.id],
+      warehouseId: firstBalance?.warehouseId ?? 0,
+      partyId: firstBalance?.partyId ?? null,
+      code: material.code,
+      name: material.name,
+      description: material.description,
+      unit: material.unit,
+      openingQuantity: String(openingQuantity),
+      onHandQuantity: String(remainingQuantity),
+      minimumStock: material.minimumStock,
+      warehouseName:
+        locations.length <= 1
+          ? (locations[0] ?? "")
+          : "متعدد الجهات / المستودعات",
+      partyName: null,
+      inboundQuantity: String(quantities.inbound),
+      receiptQuantity: String(quantities.receipt),
+      returnQuantity: String(quantities.returned),
+      outboundQuantity: String(quantities.outbound),
+    };
     // الجرد السنوي يعرض كل مادة لها رصيد تاريخي متبقٍ حتى تاريخ النهاية، حتى لو لم تتحرك خلال السنة.
   });
   return mergeInventoryRowsByMaterialCode(inventoryRows).filter(
