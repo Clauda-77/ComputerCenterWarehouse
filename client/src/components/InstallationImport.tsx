@@ -1,0 +1,66 @@
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { trpc } from "@/lib/trpc";
+
+type Row = { materialId: number; name: string; quantity: number };
+
+export default function InstallationImport() {
+  const [memoId, setMemoId] = useState(0);
+  const [rows, setRows] = useState<Row[]>([]);
+  const utils = trpc.useUtils();
+  const query = trpc.memoImports.installations.useQuery();
+  const save = trpc.memoImports.importInstallation.useMutation();
+  if (!query.data?.allowed) return null;
+
+  const choose = (id: number) => {
+    setMemoId(id);
+    const memo = query.data.rows.find(row => row.id === id);
+    setRows((memo?.items ?? []).map((item: { materialId: number; name: string; quantity: string }) => ({
+      materialId: item.materialId, name: item.name, quantity: Number(item.quantity),
+    })));
+  };
+  const patch = (index: number, value: Partial<Row>) =>
+    setRows(rows.map((row, i) => (i === index ? { ...row, ...value } : row)));
+
+  const submit = async () => {
+    try {
+      await save.mutateAsync({ sourceMemoId: memoId, items: rows.filter(row => row.quantity > 0) });
+      toast.success("تم إدخال المواد المنسقة.");
+      choose(0);
+      await Promise.all([query.refetch(), utils.memos.list.invalidate(), utils.entities.overview.invalidate()]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذر الاستيراد.");
+    }
+  };
+
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline">استيراد من محضر تركيب</Button>
+      </DialogTrigger>
+      <DialogContent dir="rtl" className="max-h-[85vh] max-w-2xl overflow-y-auto">
+        <DialogHeader><DialogTitle>استيراد المنسقات من محضر تركيب وتنسيق</DialogTitle></DialogHeader>
+        <select className="h-9 rounded-md border px-2" value={memoId} onChange={e => choose(Number(e.target.value))}>
+          <option value={0}>اختر المحضر</option>
+          {query.data.rows.map(memo => (
+            <option key={memo.id} value={memo.id}>
+              {`${memo.warehouseName} — رقم ${memo.memoNumber} — ${new Date(memo.memoDate).toLocaleDateString("en-GB")}`}
+            </option>
+          ))}
+        </select>
+        {rows.map((row, index) => (
+          <div key={index} className="flex items-center gap-2">
+            <input className="h-9 flex-1 rounded border px-2" value={row.name} onChange={e => patch(index, { name: e.target.value })} />
+            <span className="text-sm text-muted-foreground">منسقة</span>
+            <input type="number" min="0" className="h-9 w-24 rounded border px-2" value={row.quantity} onChange={e => patch(index, { quantity: Number(e.target.value) })} />
+          </div>
+        ))}
+        <Button disabled={!rows.some(row => row.quantity > 0) || save.isPending} onClick={submit}>
+          إدخال إلى مستودع المنسقات
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}

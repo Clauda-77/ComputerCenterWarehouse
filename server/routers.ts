@@ -3726,6 +3726,7 @@ import { getLastBackupAt, isBackupOverdue } from "./backup";
 import { commitSqlImport, previewSqlImport } from "./sqlImport";
 import * as inventoryCountDb from "./inventoryCounts";
 import * as incomingTransfersDb from "./incomingTransfers";
+import * as memoImportsDb from "./memoImports";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 
 const withRoles = (...roles: WarehouseRole[]) =>
@@ -3764,6 +3765,14 @@ async function assertWarehouseAccess(user: { id: number; role: WarehouseRole }, 
       message: "لا تملك صلاحية الوصول إلى هذا المستودع.",
     });
   }
+}
+
+// التقارير تخص المستودع المختار في الجلسة، وإلا المستودعات المسموحة
+async function reportScope(user: any): Promise<number[] | undefined> {
+  const allowed = await getAccessibleWarehouseIds(user);
+  if (user.warehouseId && (allowed === null || allowed.includes(user.warehouseId)))
+    return [user.warehouseId];
+  return allowed ?? undefined;
 }
 
 async function getAccessibleWarehouseIds(user: any): Promise<number[] | null> {
@@ -4452,6 +4461,42 @@ export const appRouter = router({
         return warehouseDb.deleteMemo(input.id, ctx.user.id, ctx.user.role);
       }),
   }),
+  memoImports: router({
+    receipts: dataEntryProcedure
+      .input(z.object({ warehouseId: z.number().int().positive() }))
+      .query(async ({ ctx, input }) => {
+        await assertWarehouseAccess(ctx.user, input.warehouseId);
+        return memoImportsDb.listReceipts(input.warehouseId);
+      }),
+    receiptItems: dataEntryProcedure
+      .input(z.object({ warehouseId: z.number().int().positive(), memoId: z.number().int().positive() }))
+      .query(async ({ ctx, input }) => {
+        await assertWarehouseAccess(ctx.user, input.warehouseId);
+        return memoImportsDb.receiptItems(input.memoId, input.warehouseId);
+      }),
+    installations: dataEntryProcedure.query(async ({ ctx }) => {
+      const warehouseId = ctx.user.warehouseId;
+      if (!warehouseId) return { allowed: false, rows: [] };
+      await assertWarehouseAccess(ctx.user, warehouseId);
+      return memoImportsDb.listInstallations(warehouseId);
+    }),
+    importInstallation: dataEntryProcedure
+      .input(z.object({
+        sourceMemoId: z.number().int().positive(),
+        items: z.array(z.object({
+          materialId: z.number().int().positive(),
+          name: z.string().trim().min(1).max(480),
+          quantity: z.number().positive(),
+        })).min(1),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const warehouseId = ctx.user.warehouseId;
+        if (!warehouseId)
+          throw new TRPCError({ code: "BAD_REQUEST", message: "لا يوجد مستودع محدد في الجلسة." });
+        await assertWarehouseAccess(ctx.user, warehouseId);
+        return memoImportsDb.importInstallation({ ...input, warehouseId, createdBy: ctx.user.id });
+      }),
+  }),
   incomingTransfers: router({
     pending: dataEntryProcedure.query(async ({ ctx }) => {
       const warehouseId = ctx.user.warehouseId;
@@ -4747,9 +4792,8 @@ export const appRouter = router({
           .optional()
       )
       .query(async ({ ctx, input }) => {
-        const rows = await warehouseDb.listInventoryBalancePage(input);
-        const allowed = await getAccessibleWarehouseIds(ctx.user);
-        return allowed === null ? rows : { ...rows, rows: rows.rows.filter(row => allowed.includes(row.warehouseId)) };
+        const rows = await warehouseDb.listInventoryBalancePage({ ...input, warehouseIds: await reportScope(ctx.user) });
+        return rows;
       }),
     previewBalances: publicProcedure
       .input(
@@ -4779,9 +4823,8 @@ export const appRouter = router({
           .optional()
       )
       .query(async ({ ctx, input }) => {
-        const rows = await warehouseDb.listInventoryBalances(input);
-        const allowed = await getAccessibleWarehouseIds(ctx.user);
-        return allowed === null ? rows : rows.filter(row => allowed.includes(row.warehouseId));
+        const rows = await warehouseDb.listInventoryBalances({ ...input, includeMoved: true, warehouseIds: await reportScope(ctx.user) });
+        return rows;
       }),
     previewReportBalances: publicProcedure
       .input(
@@ -4808,6 +4851,8 @@ export const appRouter = router({
         })
       )
       .query(async ({ ctx, input }) => {
+        if (input.warehouseId === undefined && ctx.user.warehouseId)
+          return warehouseDb.getMaterialCard({ ...input, warehouseIds: await reportScope(ctx.user) });
         const allowedWarehouseIds = await getAccessibleWarehouseIds(ctx.user);
         if (input.warehouseId !== undefined) {
           await assertWarehouseAccess(ctx.user, input.warehouseId);

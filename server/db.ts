@@ -4942,7 +4942,7 @@ export async function deactivateParty(id: number, actorId: number) {
 
 type MemoClassification = "purchase" | "adjustment" | "transfer" | "return";
 
-const legacyMemoClassification = (
+export const legacyMemoClassification = (
   type: "inbound" | "outbound",
   notes?: string | null
 ): MemoClassification => {
@@ -5502,8 +5502,8 @@ export async function createMemo(input: {
         throw new Error(`المذكرة تحتاج إلى ${newPageCount} صفحات، ولا تكفي أرقام المجلد المتبقية. حد المجلد ${MEMOS_PER_FOLDER} صفحة.`);
     }
     if (input.destinationWarehouseId !== undefined) {
-      if (input.type !== "outbound" || input.classification !== "transfer")
-        throw new Error("يمكن تحديد مستودع مستلم لمذكرة التسليم من نوع تحويل فقط.");
+      if (input.type !== "outbound" || !["transfer", "adjustment"].includes(input.classification))
+        throw new Error("يمكن تحديد مستودع مستلم لمذكرة التسليم فقط.");
       if (input.partyId)
         throw new Error("اختر مستلمًا واحدًا فقط: جهة أو مستودع.");
       if (input.destinationWarehouseId === input.warehouseId)
@@ -5750,7 +5750,8 @@ export async function updateMemo(input: {
   if (!db) throw new Error("قاعدة البيانات غير متاحة حاليًا.");
   if (!input.items.length)
     throw new Error("أضف بند مادة واحدًا على الأقل إلى المذكرة.");
-  return db.transaction(async tx => {
+  let reimportInto: number[] = [];
+  const result = await db.transaction(async tx => {
     const [memo] = await tx
       .select({
         id: memos.id,
@@ -5779,8 +5780,8 @@ export async function updateMemo(input: {
     if (requiresFinancialNumber && !input.referenceNumber?.trim())
       throw new Error("الرقم المالي مطلوب ويجب إدخاله يدويًا.");
     if (input.destinationWarehouseId !== undefined) {
-      if (memo.type !== "outbound" || input.classification !== "transfer")
-        throw new Error("يمكن تحديد مستودع مستلم لمذكرة التسليم من نوع تحويل فقط.");
+      if (memo.type !== "outbound" || !["transfer", "adjustment"].includes(input.classification))
+        throw new Error("يمكن تحديد مستودع مستلم لمذكرة التسليم فقط.");
       if (input.partyId)
         throw new Error("اختر مستلمًا واحدًا فقط: جهة أو مستودع.");
       if (input.destinationWarehouseId === input.warehouseId)
@@ -5853,6 +5854,7 @@ export async function updateMemo(input: {
     const financialNumber = requiresFinancialNumber
       ? input.referenceNumber?.trim() || null
       : null;
+    reimportInto = await removeImportedEntries(tx, input.id, "%استيراد فاتورة تسليم%");
     const oldMovements = await tx
       .select()
       .from(stockMovements)
@@ -5865,10 +5867,7 @@ export async function updateMemo(input: {
         .where(
           and(
             eq(inventoryBalances.materialId, movement.materialId),
-            eq(inventoryBalances.warehouseId, movement.warehouseId),
-            movement.partyId === null
-              ? sql`${inventoryBalances.partyId} IS NULL`
-              : eq(inventoryBalances.partyId, movement.partyId)
+            eq(inventoryBalances.warehouseId, movement.warehouseId)
           )
         )
         .limit(1)
@@ -5978,6 +5977,12 @@ export async function updateMemo(input: {
     });
     return { success: true as const, id: input.id };
   });
+  // إعادة الاستيراد بالكميات الجديدة إذا بقي المستودع المستلم نفسه
+  const { importIncomingTransfer } = await import("./incomingTransfers");
+  for (const warehouseId of reimportInto)
+    if (warehouseId === input.destinationWarehouseId)
+      await importIncomingTransfer({ sourceMemoId: input.id, targetWarehouseId: warehouseId, createdBy: input.updatedBy });
+  return result;
 }
 
 export async function cancelMemo(id: number, cancelledBy: number) {
@@ -6026,6 +6031,8 @@ export async function listInventoryBalances(options?: {
   search?: string;
   limit?: number;
   offset?: number;
+  warehouseIds?: number[];
+  includeMoved?: boolean;
   onlyMoved?: boolean;
 }) {
   const db = await getDb();
@@ -6056,13 +6063,16 @@ export async function listInventoryBalances(options?: {
   if (!pageMaterials.length) return [];
 
   const materialIds = pageMaterials.map(material => material.id);
-  const movementFilters = [inArray(stockMovements.materialId, materialIds)];
+  const scope = options?.warehouseIds;
+  const inScope = scope ? [inArray(stockMovements.warehouseId, scope)] : [];
+  const movementFilters = [inArray(stockMovements.materialId, materialIds), ...inScope];
   if (options?.fromDate)
     movementFilters.push(gte(stockMovements.occurredAt, options.fromDate));
   if (options?.toDate)
     movementFilters.push(lte(stockMovements.occurredAt, options.toDate));
   const openingMovementFilters = [
     inArray(stockMovements.materialId, materialIds),
+    ...inScope,
   ];
   if (options?.fromDate)
     openingMovementFilters.push(
@@ -6083,7 +6093,10 @@ export async function listInventoryBalances(options?: {
       .from(inventoryBalances)
       .leftJoin(warehouses, eq(inventoryBalances.warehouseId, warehouses.id))
       .leftJoin(parties, eq(inventoryBalances.partyId, parties.id))
-      .where(inArray(inventoryBalances.materialId, materialIds)),
+      .where(and(
+        inArray(inventoryBalances.materialId, materialIds),
+        scope ? inArray(inventoryBalances.warehouseId, scope) : undefined,
+      )),
     db
       .select({
         materialId: stockMovements.materialId,
@@ -6119,7 +6132,11 @@ export async function listInventoryBalances(options?: {
       (total, row) => {
         const quantityIn = Number(row.quantityIn ?? 0);
         const quantityOut = Number(row.quantityOut ?? 0);
-        const notes = row.notes ?? "";
+        // التصنيف من علامة المذكرة لا من كلمات الملاحظة، حتى تُحسب المذكرات المستوردة
+        const classification =
+          row.movementType === "inbound" && row.notes !== null
+            ? legacyMemoClassification("inbound", row.notes)
+            : null;
         if (
           row.movementType === "inbound" ||
           row.movementType === "transfer_in"
@@ -6130,13 +6147,8 @@ export async function listInventoryBalances(options?: {
           row.movementType === "transfer_out"
         )
           total.outbound += quantityOut;
-        if (row.movementType === "inbound" && notes.includes("استلام"))
-          total.receipt += quantityIn;
-        if (
-          row.movementType === "inbound" &&
-          (notes.includes("إدخال") || notes.includes("إرجاع"))
-        )
-          total.returned += quantityIn;
+        if (classification === "purchase") total.receipt += quantityIn;
+        if (classification === "return") total.returned += quantityIn;
         return total;
       },
       { inbound: 0, outbound: 0, receipt: 0, returned: 0 }
@@ -6200,7 +6212,8 @@ export async function listInventoryBalances(options?: {
     // الجرد السنوي يعرض كل مادة لها رصيد تاريخي متبقٍ حتى تاريخ النهاية، حتى لو لم تتحرك خلال السنة.
   });
   return mergeInventoryRowsByMaterialCode(inventoryRows).filter(
-    row => Number(row.onHandQuantity) > 0
+    row => Number(row.onHandQuantity) > 0 ||
+      (options?.includeMoved === true && (Number(row.inboundQuantity) > 0 || Number(row.outboundQuantity) > 0))
   );
 }
 
@@ -6210,6 +6223,7 @@ export async function listInventoryBalancePage(options?: {
   search?: string;
   limit?: number;
   offset?: number;
+  warehouseIds?: number[];
 }) {
   const db = await getDb();
   if (!db) return { rows: [], hasMore: false, total: 0 };
@@ -6463,6 +6477,7 @@ export async function deleteMemo(
       throw new Error(
         "لا يمكن حذف مذكرة مرحّلة أو معتمدة إلا بحساب مدير؛ الحذف لغير المدير متاح للمسودات فقط حفاظًا على سلامة الرصيد والسجل التاريخي."
       );
+    await removeImportedEntries(tx, id, "%استيراد%");
     const movements = await tx
       .select()
       .from(stockMovements)
@@ -6475,10 +6490,7 @@ export async function deleteMemo(
         .where(
           and(
             eq(inventoryBalances.materialId, movement.materialId),
-            eq(inventoryBalances.warehouseId, movement.warehouseId),
-            movement.partyId === null
-              ? sql`${inventoryBalances.partyId} IS NULL`
-              : eq(inventoryBalances.partyId, movement.partyId)
+            eq(inventoryBalances.warehouseId, movement.warehouseId)
           )
         )
         .limit(1)
@@ -6621,4 +6633,28 @@ export async function listFinanceReconciliationSummary(warehouseIds?: number[] |
       ...row,
       differenceAmount: row.financeMemoRegisterId ? null : row.differenceAmount,
     }));
+}
+
+// يحذف الإدخالات المستوردة من مذكرة ويعكس أرصدتها، ويعيد مستودعاتها
+async function removeImportedEntries(tx: any, sourceMemoId: number, pattern: string) {
+  const linked = await tx.select({ id: memos.id, warehouseId: memos.warehouseId }).from(memos).where(and(
+    eq(memos.relatedMemoId, sourceMemoId), eq(memos.type, "inbound"), like(memos.notes, pattern)));
+  for (const entry of linked) {
+    const movements = await tx.select().from(stockMovements).where(eq(stockMovements.memoId, entry.id)).for("update");
+    for (const movement of movements) {
+      const [balance] = await tx.select().from(inventoryBalances).where(and(
+        eq(inventoryBalances.materialId, movement.materialId),
+        eq(inventoryBalances.warehouseId, movement.warehouseId))).limit(1).for("update");
+      if (!balance) continue;
+      if (Number(balance.onHandQuantity) < Number(movement.quantityIn))
+        throw new Error("لا يمكن التنفيذ: المستودع المستلم صرف من الكمية المستوردة. احذف أو عدّل مذكراته أولًا.");
+      await tx.update(inventoryBalances)
+        .set({ onHandQuantity: sql`${inventoryBalances.onHandQuantity} - ${movement.quantityIn}` })
+        .where(eq(inventoryBalances.id, balance.id));
+    }
+    await tx.delete(stockMovements).where(eq(stockMovements.memoId, entry.id));
+    await tx.delete(memoItems).where(eq(memoItems.memoId, entry.id));
+    await tx.delete(memos).where(eq(memos.id, entry.id));
+  }
+  return linked.map((entry: { warehouseId: number }) => entry.warehouseId) as number[];
 }

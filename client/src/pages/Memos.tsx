@@ -3761,6 +3761,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MemoPartyPicker } from "@/components/MemoPartyPicker";
 import { MemoQuickMaterialDialog } from "@/components/MemoQuickMaterialDialog";
+import ImportFromReceipt from "@/components/ImportFromReceipt";
+import InstallationImport from "@/components/InstallationImport";
 import IncomingTransferImport from "@/components/IncomingTransferImport";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { displayCode } from "@/lib/displayCode";
@@ -4032,7 +4034,13 @@ export default function MemosPage({
       const materialId = Number(line.materialId);
       if (!materialId) return [];
       const material = materials.find(item => item.id === materialId);
-      const available = Number(material?.currentQuantity ?? 0);
+      const ownQuantity =
+        editTargetId !== null && String(editQuery.data?.warehouseId) === warehouseId
+          ? (editQuery.data?.items ?? [])
+              .filter(item => item.materialId === materialId)
+              .reduce((sum, item) => sum + Number(item.quantity), 0)
+          : 0;
+      const available = Number(material?.currentQuantity ?? 0) + ownQuantity;
       const requested = requestedByMaterial.get(materialId) ?? 0;
       if (available <= 0)
         return [{ index, message: `المادة «${material?.name ?? "غير معروفة"}» لا يوجد لها رصيد في المستودع المحدد.` }];
@@ -4040,7 +4048,7 @@ export default function MemosPage({
         return [{ index, message: `المادة «${material?.name ?? "غير معروفة"}» رصيدها المتاح ${available}، وإجمالي المطلوب ${requested}.` }];
       return [];
     });
-  }, [inbound, lines, materials]);
+  }, [inbound, lines, materials, editTargetId, editQuery.data, warehouseId]);
   const stockErrorByLine = new Map(
     stockErrors.map(error => [error.index, error.message])
   );
@@ -4426,9 +4434,7 @@ export default function MemosPage({
       return;
     }
     const warehouseRecipient =
-      kind === "outbound" &&
-      draftClassification === "transfer" &&
-      Boolean(destinationWarehouseId);
+      kind === "outbound" && Boolean(destinationWarehouseId);
     const mutationInput = {
       type: kind,
       classification: draftClassification,
@@ -4453,12 +4459,9 @@ export default function MemosPage({
     else createMutation.mutate(mutationInput);
   };
   const includeInvoiceFields = hasFinancialNumber;
-  const transferWarehouseOptions =
-    !inbound && draftClassification === "transfer"
-      ? (transferDestinations ?? []).filter(
-          warehouse => warehouse.id !== Number(warehouseId)
-        )
-      : [];
+  const transferWarehouseOptions = inbound
+    ? []
+    : (transferDestinations ?? []).filter(warehouse => warehouse.id !== Number(warehouseId));
   const fields = [
     ["الرقم المتسلسل", memoNumber, setMemoNumber, "text"],
     ...(hasFinancialNumber
@@ -4996,10 +4999,10 @@ export default function MemosPage({
                           warehouses={transferWarehouseOptions}
                           selectedWarehouseId={destinationWarehouseId}
                           onSelectWarehouse={
-                            !inbound && draftClassification === "transfer"
+                            !inbound
                               ? warehouseId => {
                                   setDestinationWarehouseId(warehouseId);
-                                  setPartyId("");
+                                  if (warehouseId) setPartyId("");
                                 }
                               : undefined
                           }
@@ -5039,6 +5042,34 @@ export default function MemosPage({
                     </div>
                   ))}
                 </div>
+                {draftClassification === "transfer" && !inbound && editTargetId === null && (
+                  <ImportFromReceipt
+                    key={warehouseId}
+                    warehouseId={Number(warehouseId)}
+                    onImport={(imported, header) => {
+                      const day = (value: Date | string | null) =>
+                        value ? new Date(value).toLocaleDateString("en-CA") : "";
+                      setPartyId(header.partyId ? String(header.partyId) : "");
+                      setDestinationWarehouseId("");
+                      setMemoDate(day(header.memoDate));
+                      setFolderNumber(header.folderNumber ?? "");
+                      setOrderNumber(header.orderNumber ?? "");
+                      setOrderDate(day(header.orderDate));
+                      setInvoiceNumber(header.invoiceNumber ?? "");
+                      setInvoiceDate(day(header.invoiceDate));
+                      setReferenceNumber(header.referenceNumber ?? "");
+                      setLines(imported.map(item => ({
+                        materialId: String(item.materialId),
+                        quantity: String(Number(item.quantity)),
+                        unitPrice: "",
+                        materialName: item.name,
+                        materialUnit: item.unit,
+                        materialCode: item.code,
+                        materialNotes: item.notes ?? "",
+                      })));
+                    }}
+                  />
+                )}
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
                   <Badge className="border-0 bg-[#e9f8ff] px-3 py-1.5 text-[#07518e] hover:bg-[#e9f8ff]">
                     {inbound
@@ -5446,6 +5477,7 @@ export default function MemosPage({
                   </Button>
                 )}
                 {inboundEntry  && <IncomingTransferImport />}
+        {inboundEntry && <InstallationImport />}
                 {/* {inbound && !inboundEntry && <IncomingTransferImport />} */}
               </div>
             </div>

@@ -54,7 +54,7 @@ describe("هوية المواد المكررة", () => {
         id: 9,
         materialId: 21,
         code: "300",
-        name: "قلم مكرر",
+        name: "قلم",
         unit: "عدد",
         minimumStock: "6",
         openingQuantity: "7",

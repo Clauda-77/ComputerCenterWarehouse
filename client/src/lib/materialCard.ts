@@ -337,6 +337,13 @@ const movementLabel: Record<MaterialCardMovement["movementType"], string> = {
   transfer_out: "تحويل صادر",
 };
 
+export function carriedBalance(movements: MaterialCardMovement[], openingQuantity: string | number, currentYear = new Date().getFullYear()) {
+  const firstDay = new Date(currentYear, 0, 1).getTime();
+  return movements
+    .filter(movement => new Date(movement.occurredAt).getTime() < firstDay)
+    .reduce((sum, movement) => sum + Number(movement.quantityIn || 0) - Number(movement.quantityOut || 0), Number(openingQuantity || 0));
+}
+
 export function buildMaterialCardRows(movements: MaterialCardMovement[], openingQuantity: string | number, fromDate?: string, toDate?: string, currentYear = new Date().getFullYear(), annualRolloverQuantity: string | number = 0) {
   const includesAnnualRollover = !fromDate && !toDate;
   const firstDayOfCurrentYear = new Date(currentYear, 0, 1).getTime();
@@ -368,12 +375,7 @@ export function buildMaterialCardRows(movements: MaterialCardMovement[], opening
   let rolloverBalance = includesAnnualRollover ? Number(annualRolloverQuantity || 0) : balance;
   if (annualInventoryCount) {
     rolloverBalance = Number(annualRolloverQuantity || 0);
-    for (const movement of sorted) {
-      const occurredAt = new Date(movement.occurredAt).getTime();
-      if (occurredAt < firstDayOfCurrentYear) continue;
-      rolloverBalance += Number(movement.quantityIn || 0) - Number(movement.quantityOut || 0);
-      if (movement === annualInventoryCount) break;
-    }
+    rolloverBalance += Number(annualInventoryCount.quantityIn || 0) - Number(annualInventoryCount.quantityOut || 0);
   }
   if (includesAnnualRollover) balance = rolloverBalance;
   const rows: Array<Array<string | number | null>> = includesAnnualRollover

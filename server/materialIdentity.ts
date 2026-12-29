@@ -108,7 +108,9 @@ export function mergeInventoryRowsByMaterialCode<
 >(rows: T[]): Array<T & { materialIds: number[] }> {
   const groups = new Map<string, T[]>();
   for (const row of rows) {
-    const key = identityKey(row.code, row.materialId);
+    // الرمز عندنا رمز تصنيف تتشارك فيه مواد مختلفة، لذلك يدخل الاسم والوحدة في الهوية
+    const clean = (value: string) => value.trim().replace(/\s+/g, " ");
+    const key = `${identityKey(row.code, row.materialId)}|${clean(row.name)}|${clean(row.unit)}`;
     const group = groups.get(key);
     if (group) group.push(row);
     else groups.set(key, [row]);

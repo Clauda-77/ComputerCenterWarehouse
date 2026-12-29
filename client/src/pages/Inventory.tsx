@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { buildMaterialCardRows } from "@/lib/materialCard";
+import { buildMaterialCardRows, carriedBalance } from "@/lib/materialCard";
 import {
   printOfficialReport,
   renderOfficialReport,
@@ -296,7 +296,8 @@ export default function InventoryPage({
         fromDate,
         toDate
       )
-      : buildMaterialCardRows(card.movements, card.openingQuantity);
+      : buildMaterialCardRows(card.movements, card.openingQuantity, undefined, undefined, undefined,
+        carriedBalance(card.movements, card.openingQuantity));
     renderOfficialReport(cardWindow, {
       title: isRangeReport ? "حركة مادة بين تاريخين" : "بطاقة المادة",
       dateRange: isRangeReport

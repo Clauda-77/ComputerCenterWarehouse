@@ -9,7 +9,7 @@ const printSource = readFileSync(new URL("../lib/officialReportPrint.ts", import
 describe("بطاقة المادة من شاشة حركة المخزون", () => {
   it("يبني بطاقة المادة المختارة من حركاتها ورصيدها الافتتاحي", () => {
     expect(inventorySource).toContain("selectedBalance.materialId");
-    expect(inventorySource).toContain("buildMaterialCardRows(card.movements, card.openingQuantity)");
+    expect(inventorySource).toContain("carriedBalance(card.movements, card.openingQuantity)");
     expect(inventorySource).toContain('type: "materialCard"');
     expect(inventorySource).toContain('title: isRangeReport ? "حركة مادة بين تاريخين" : "بطاقة المادة"');
     expect(printSource).toContain('if (type === "materialCard")');

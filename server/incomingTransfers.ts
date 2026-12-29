@@ -9,6 +9,7 @@ import {
   warehouses,
 } from "../drizzle/schema";
 import { getDb, getNextMemoSerialNumber } from "./db";
+import { SCRAP_WAREHOUSE, toScrapMaterial } from "./memoImports";
 
 const normalizeName = (value: string | null | undefined) =>
   String(value ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("ar");
@@ -172,6 +173,10 @@ export async function importIncomingTransfer(input: {
       .where(eq(memoItems.memoId, source.id));
     if (!sourceItems.length) throw new Error("فاتورة التسليم لا تحتوي على مواد.");
 
+    if (targetWarehouse.name === SCRAP_WAREHOUSE)
+      for (const item of sourceItems)
+        item.materialId = await toScrapMaterial(tx, item.materialId);
+
     const folderNumber = source.folderNumber?.trim() || String(new Date(source.memoDate).getFullYear());
     const memoNumber = await getNextMemoSerialNumber("inbound", "return", folderNumber);
     const referenceNumber = source.referenceNumber?.trim() || source.invoiceNumber?.trim() || source.memoNumber;
@@ -243,7 +248,7 @@ export async function importIncomingTransfer(input: {
       await tx.insert(stockMovements).values({
         materialId: item.materialId,
         warehouseId: input.targetWarehouseId,
-        partyId: sourceParty?.id ?? null,
+        partyId: balance ? balance.partyId : sourceParty?.id ?? null,
         memoId: inboundMemoId,
         memoItemId: item.id,
         movementType: "inbound",
