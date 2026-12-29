@@ -5580,6 +5580,8 @@ export async function createMemo(input: {
       .select()
       .from(memoItems)
       .where(eq(memoItems.memoId, memoId));
+    const noStockAllowed = input.type === "outbound" && input.classification === "transfer" &&
+      await isTransportWarehouse(tx, input.warehouseId);
     for (const item of insertedItems) {
       const quantity = Number(item.quantity);
       const [balance] = await tx
@@ -5593,8 +5595,12 @@ export async function createMemo(input: {
         )
         .limit(1)
         .for("update");
+      // في مستودع النقل: يُخصم المتوفر فقط، ولا يصبح الرصيد سالبًا
+      const deducted = noStockAllowed
+        ? Math.min(Math.max(Number(balance?.onHandQuantity ?? 0), 0), quantity)
+        : quantity;
       if (
-        input.type === "outbound" &&
+        input.type === "outbound" && !noStockAllowed &&
         (!balance || Number(balance.onHandQuantity) < quantity)
       ) {
         const [material] = await tx
@@ -5611,7 +5617,7 @@ export async function createMemo(input: {
         const updatedQuantity =
           input.type === "inbound"
             ? sql`${inventoryBalances.onHandQuantity} + ${quantity}`
-            : sql`${inventoryBalances.onHandQuantity} - ${quantity}`;
+            : sql`${inventoryBalances.onHandQuantity} - ${deducted}`;
         await tx
           .update(inventoryBalances)
           .set({ onHandQuantity: updatedQuantity })
@@ -5622,7 +5628,7 @@ export async function createMemo(input: {
           warehouseId: input.warehouseId,
           partyId: input.partyId ?? null,
           openingQuantity: "0",
-          onHandQuantity: String(quantity),
+          onHandQuantity: String(input.type === "inbound" ? quantity : -deducted),
           reservedQuantity: "0",
         });
       }
@@ -5634,7 +5640,7 @@ export async function createMemo(input: {
         memoItemId: item.id,
         movementType: input.type,
         quantityIn: String(input.type === "inbound" ? quantity : 0),
-        quantityOut: String(input.type === "outbound" ? quantity : 0),
+        quantityOut: String(input.type === "outbound" ? deducted : 0),
         occurredAt: input.memoDate,
         createdBy: input.createdBy,
       });
@@ -5758,7 +5764,7 @@ export async function updateMemo(input: {
         type: memos.type,
         status: memos.status,
         memoNumber: memos.memoNumber,
-        folderNumber: memos.folderNumber,
+        warehouseId: memos.warehouseId, folderNumber: memos.folderNumber,
       })
       .from(memos)
       .where(eq(memos.id, input.id))
@@ -5915,6 +5921,8 @@ export async function updateMemo(input: {
       .select()
       .from(memoItems)
       .where(eq(memoItems.memoId, input.id));
+    const noStockAllowed = memo.type === "outbound" && input.classification === "transfer" &&
+      await isTransportWarehouse(tx, input.warehouseId);
     for (const item of updatedItems) {
       const quantity = Number(item.quantity);
       const [balance] = await tx
@@ -5928,7 +5936,11 @@ export async function updateMemo(input: {
         )
         .limit(1)
         .for("update");
-      if (memo.type === "outbound" && (!balance || Number(balance.onHandQuantity) < quantity)) {
+      // في مستودع النقل: يُخصم المتوفر فقط، ولا يصبح الرصيد سالبًا
+      const deducted = noStockAllowed
+        ? Math.min(Math.max(Number(balance?.onHandQuantity ?? 0), 0), quantity)
+        : quantity;
+      if (memo.type === "outbound" && !noStockAllowed && (!balance || Number(balance.onHandQuantity) < quantity)) {
         const [material] = await tx
           .select({ name: materials.name, code: materials.code })
           .from(materials)
@@ -5942,7 +5954,7 @@ export async function updateMemo(input: {
       if (balance) {
         const updatedQuantity = memo.type === "inbound"
           ? sql`${inventoryBalances.onHandQuantity} + ${quantity}`
-          : sql`${inventoryBalances.onHandQuantity} - ${quantity}`;
+          : sql`${inventoryBalances.onHandQuantity} - ${deducted}`;
         await tx.update(inventoryBalances).set({ onHandQuantity: updatedQuantity }).where(eq(inventoryBalances.id, balance.id));
       } else {
         await tx.insert(inventoryBalances).values({
@@ -5950,7 +5962,7 @@ export async function updateMemo(input: {
           warehouseId: input.warehouseId,
           partyId: input.partyId ?? null,
           openingQuantity: "0",
-          onHandQuantity: String(memo.type === "inbound" ? quantity : -quantity),
+          onHandQuantity: String(memo.type === "inbound" ? quantity : -deducted),
           reservedQuantity: "0",
         });
       }
@@ -5962,7 +5974,7 @@ export async function updateMemo(input: {
         memoItemId: item.id,
         movementType: memo.type,
         quantityIn: String(memo.type === "inbound" ? quantity : 0),
-        quantityOut: String(memo.type === "outbound" ? quantity : 0),
+        quantityOut: String(memo.type === "outbound" ? deducted : 0),
         occurredAt: input.memoDate,
         createdBy: input.updatedBy,
       });
@@ -6658,3 +6670,9 @@ async function removeImportedEntries(tx: any, sourceMemoId: number, pattern: str
   }
   return linked.map((entry: { warehouseId: number }) => entry.warehouseId) as number[];
 }
+
+async function isTransportWarehouse(tx: any, warehouseId: number) {
+  const [row] = await tx.select({ name: warehouses.name }).from(warehouses).where(eq(warehouses.id, warehouseId)).limit(1);
+  return row?.name.trim() === "مستودع النقل";
+}
+

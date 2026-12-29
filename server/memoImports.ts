@@ -77,17 +77,19 @@ async function isScrapWarehouse(db: any, warehouseId: number) {
 
 export async function listInstallations(scrapWarehouseId: number) {
   const db = await requireDb();
-  if (!(await isScrapWarehouse(db, scrapWarehouseId))) return { allowed: false, rows: [] };
+  if (!(await isScrapWarehouse(db, scrapWarehouseId))) return { allowed: false, total: 0, rows: [] };
   const rows = await listByClass("outbound", "transfer");
-  if (!rows.length) return { allowed: true, rows: [] };
+  if (!rows.length) return { allowed: true, total: 0, rows: [] };
   const imported = await db.select({ id: memos.relatedMemoId }).from(memos).where(and(
     eq(memos.warehouseId, scrapWarehouseId),
     inArray(memos.relatedMemoId, rows.map(row => row.id)),
   ));
   const done = new Set(imported.map(row => row.id));
+  const pending = rows.filter(row => !done.has(row.id));
   return {
     allowed: true,
-    rows: await Promise.all(rows.filter(row => !done.has(row.id)).slice(0, 30)
+    total: pending.length,
+    rows: await Promise.all(pending.slice(0, 30)
       .map(async row => ({ ...row, items: await itemsOf(db, row.id) }))),
   };
 }

@@ -4006,19 +4006,24 @@ export default function MemosPage({
     () => filterMaterials(materials, { general: materialSearch }),
     [materials, materialSearch]
   );
+  // استثناء: محضر التركيب في مستودع النقل مسموح حتى للمواد التي لا رصيد لها
+  const noStockAllowed =
+    !inbound &&
+    draftClassification === "transfer" &&
+    entities?.warehouses.find(warehouse => String(warehouse.id) === warehouseId)?.name.trim() === "مستودع النقل";
   const selectableMaterials = useMemo(
     () =>
-      inbound || showAllMaterials
+      inbound || noStockAllowed || showAllMaterials
         ? filteredMaterials
         : filteredMaterials.filter(
             material =>
               Number(material.currentQuantity ?? 0) > 0 ||
               lines.some(line => Number(line.materialId) === material.id)
           ),
-    [filteredMaterials, inbound, lines, showAllMaterials]
+    [filteredMaterials, inbound, lines, showAllMaterials, noStockAllowed]
   );
   const stockErrors = useMemo(() => {
-    if (inbound) return [] as Array<{ index: number; message: string }>;
+    if (inbound || noStockAllowed) return [] as Array<{ index: number; message: string }>;
     const requestedByMaterial = new Map<number, number>();
     lines.forEach(line => {
       const materialId = Number(line.materialId);
@@ -4048,7 +4053,7 @@ export default function MemosPage({
         return [{ index, message: `المادة «${material?.name ?? "غير معروفة"}» رصيدها المتاح ${available}، وإجمالي المطلوب ${requested}.` }];
       return [];
     });
-  }, [inbound, lines, materials, editTargetId, editQuery.data, warehouseId]);
+  }, [inbound, noStockAllowed, lines, materials, editTargetId, editQuery.data, warehouseId]);
   const stockErrorByLine = new Map(
     stockErrors.map(error => [error.index, error.message])
   );

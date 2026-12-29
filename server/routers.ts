@@ -4476,7 +4476,7 @@ export const appRouter = router({
       }),
     installations: dataEntryProcedure.query(async ({ ctx }) => {
       const warehouseId = ctx.user.warehouseId;
-      if (!warehouseId) return { allowed: false, rows: [] };
+      if (!warehouseId) return { allowed: false, total: 0, rows: [] };
       await assertWarehouseAccess(ctx.user, warehouseId);
       return memoImportsDb.listInstallations(warehouseId);
     }),

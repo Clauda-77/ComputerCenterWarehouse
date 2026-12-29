@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
@@ -38,7 +39,14 @@ export default function InstallationImport() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline">استيراد من محضر تركيب</Button>
+        <Button type="button" variant="outline">
+          استيراد من محضر تركيب
+          {query.data.total > 0 && (
+            <Badge className="mr-2 min-w-6 justify-center rounded-full bg-[#d9442f] px-1.5 text-white">
+              {query.data.total}
+            </Badge>
+          )}
+        </Button>
       </DialogTrigger>
       <DialogContent dir="rtl" className="max-h-[85vh] max-w-2xl overflow-y-auto">
         <DialogHeader><DialogTitle>استيراد المنسقات من محضر تركيب وتنسيق</DialogTitle></DialogHeader>
@@ -46,7 +54,7 @@ export default function InstallationImport() {
           <option value={0}>اختر المحضر</option>
           {query.data.rows.map(memo => (
             <option key={memo.id} value={memo.id}>
-              {`${memo.warehouseName} — رقم ${memo.memoNumber} — ${new Date(memo.memoDate).toLocaleDateString("en-GB")}`}
+              {`${memo.warehouseName} — رقم ${memo.memoNumber} — ${new Date(memo.memoDate).toLocaleDateString("en-GB")} — ${memo.items.length} مادة، ${memo.items.reduce((sum: number, item: { quantity: string }) => sum + Number(item.quantity), 0)} وحدة`}
             </option>
           ))}
         </select>
