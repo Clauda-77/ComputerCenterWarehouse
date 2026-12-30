@@ -4016,7 +4016,7 @@ export const appRouter = router({
   warehouse: router({
     dashboard: protectedProcedure.query(async ({ ctx }) =>
       warehouseDb.getWarehouseDashboard(
-        await getAccessibleWarehouseIds(ctx.user)
+        await reportScope(ctx.user)
       )
     ),
     previewDashboard: publicProcedure.query(({ ctx }) => {
@@ -4028,7 +4028,7 @@ export const appRouter = router({
     memoEntryAccess: dataEntryProcedure.query(() => ({ permitted: true })),
     stockAccess: warehouseKeeperProcedure.query(() => ({ permitted: true })),
     alerts: protectedProcedure.query(async ({ ctx }) =>
-      getAlerts(await getAccessibleWarehouseIds(ctx.user))
+      getAlerts((await reportScope(ctx.user)) ?? null)
     ),
     backupStatus: administratorProcedure.query(async () => {
       const db = await warehouseDb.getDb();

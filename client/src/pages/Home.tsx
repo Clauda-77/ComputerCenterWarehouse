@@ -12,9 +12,9 @@ export default function Home() {
   const [, setLocation] = useLocation();
   const { isAuthenticated, user } = useAuth();
   const isDevelopment = import.meta.env.DEV;
-  const previewDashboard = trpc.warehouse.previewDashboard.useQuery(undefined, { enabled: isDevelopment });
-  const protectedDashboard = trpc.warehouse.dashboard.useQuery(undefined, { enabled: !isDevelopment && isAuthenticated });
-  const dashboard = isDevelopment ? previewDashboard : protectedDashboard;
+  const previewDashboard = trpc.warehouse.previewDashboard.useQuery(undefined, { enabled: isDevelopment && !isAuthenticated });
+  const protectedDashboard = trpc.warehouse.dashboard.useQuery(undefined, { enabled: isAuthenticated });
+  const dashboard = isDevelopment && !isAuthenticated ? previewDashboard : protectedDashboard;
   const alertsQuery = trpc.warehouse.alerts.useQuery(undefined, { enabled: isAuthenticated });
   const backupStatus = trpc.warehouse.backupStatus.useQuery(undefined, { enabled: isAuthenticated && user?.role === "admin" });
   const alerts = alertsQuery.data;
@@ -24,8 +24,10 @@ export default function Home() {
   const memos = data?.latestMemos ?? [];
   const canCreateMemo = isDevelopment || ["data_entry", "warehouse_keeper", "admin"].includes(user?.role ?? "user");
   const metrics = [
-    { label: "إجمالي المواد", value: data?.materialCount ?? 0, detail: "بطاقة مادة نشطة", icon: Boxes },
-    { label: "إجمالي المستودعات", value: data?.warehouseCount ?? 0, detail: "مستودعات مسجلة بالنظام", icon: Warehouse },
+    { label: "إجمالي المواد", value: data?.materialCount ?? 0, detail: user?.warehouseId ? "مواد لها رصيد في هذا المستودع" : "بطاقة مادة نشطة", icon: Boxes },
+    user?.warehouseId
+      ? { label: "إجمالي الكميات", value: data?.totalQuantity ?? 0, detail: "وحدات موجودة في هذا المستودع", icon: Warehouse }
+      : { label: "إجمالي المستودعات", value: data?.warehouseCount ?? 0, detail: "مستودعات مسجلة بالنظام", icon: Warehouse },
     { label: "إجمالي المذكرات", value: data?.memoCount ?? 0, detail: "إدخال وتسليم مرحّل", icon: ClipboardList },
   ];
 

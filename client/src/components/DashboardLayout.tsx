@@ -1395,8 +1395,8 @@ const roleLabels: Record<string, string> = {
 const menuItems: NavItem[] = [
   {
     icon: FileText,
-    label: "ملف",
-    children: [{ icon: LayoutDashboard, label: "الرئيسية", path: "/" }],
+    label: "الرئيسية",
+    path: "/",
   },
   {
     icon: ClipboardList,

@@ -45,7 +45,7 @@ describe("مسارات الطباعة الرسمية في الواجهة", () =>
   });
 
   it("ينظم الشريط العلوي كتَبويبات تشغيلية مع قوائم قديمة الطابع", () => {
-    ["ملف", "المذكرات", "المستودع", "أدوات"].forEach(label => expect(layoutSource).toContain(`label: "${label}"`));
+    ["الرئيسية", "المذكرات", "المستودع", "أدوات"].forEach(label => expect(layoutSource).toContain(`label: "${label}"`));
     ["مذكرة الاستلام", "مذكرة الإدخال", "مذكرة التسليم", "بطاقة المادة", "حركة المواد الشهرية", "المستودعات والجهات"].forEach(label => expect(layoutSource).toContain(`label: "${label}"`));
     expect(layoutSource).toContain("legacy-menu-tab");
     expect(layoutSource).toContain("legacy-menu-panel");

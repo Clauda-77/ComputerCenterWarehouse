@@ -15,7 +15,7 @@ describe("عقد التحقق البصري للقوائم واختيار الم�
   });
 
   it("يحافظ على القوائم التشغيلية الأساسية كما في تنظيم الواجهة القديمة", () => {
-    ["ملف", "المذكرات", "المستودع", "أدوات"].forEach(label => expect(layoutSource).toContain(`label: \"${label}\"`));
+    ["الرئيسية", "المذكرات", "المستودع", "أدوات"].forEach(label => expect(layoutSource).toContain(`label: \"${label}\"`));
     ["مذكرة الاستلام", "مذكرة الإدخال", "مذكرة التسليم", "بطاقة المادة", "حركة المواد الشهرية", "المستودعات والجهات"].forEach(label => expect(layoutSource).toContain(`label: \"${label}\"`));
   });
 

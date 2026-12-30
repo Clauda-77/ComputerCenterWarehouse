@@ -4034,6 +4034,7 @@ export async function getWarehouseDashboard(
       available: false,
       materialCount: 0,
       balanceCount: 0,
+      totalQuantity: 0,
       lowStockCount: 0,
       latestMemos: [],
       lowStock: [],
@@ -4050,7 +4051,13 @@ export async function getWarehouseDashboard(
     lowStock,
     mostUsedMaterials,
   ] = await Promise.all([
-    db.select({ value: count() }).from(materials),
+    // ضمن مستودع محدد: المواد التي لها رصيد فيه فقط
+    scoped
+      ? db
+        .select({ value: sql<number>`count(distinct ${inventoryBalances.materialId})` })
+        .from(inventoryBalances)
+        .where(and(inArray(inventoryBalances.warehouseId, scoped), gt(inventoryBalances.onHandQuantity, "0")))
+      : db.select({ value: count() }).from(materials),
     scoped
       ? db
         .select({ value: count() })
@@ -4150,9 +4157,15 @@ export async function getWarehouseDashboard(
       }),
   ]);
 
+  const [quantityTotal] = await db
+    .select({ value: sql<string>`coalesce(sum(${inventoryBalances.onHandQuantity}), 0)` })
+    .from(inventoryBalances)
+    .where(scoped ? inArray(inventoryBalances.warehouseId, scoped) : undefined);
+
   return {
     available: true,
-    materialCount: materialTotal[0]?.value ?? 0,
+    totalQuantity: Number(quantityTotal?.value ?? 0),
+    materialCount: Number(materialTotal[0]?.value ?? 0),
     warehouseCount: warehouseTotal[0]?.value ?? 0,
     balanceCount: balanceTotal[0]?.value ?? 0,
     memoCount: memoTotal[0]?.value ?? 0,
