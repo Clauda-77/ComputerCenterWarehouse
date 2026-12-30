@@ -7,7 +7,7 @@ import { displayCode } from "@/lib/displayCode";
 import { displayMemoNumber } from "@/lib/memoNumber";
 import { formatPrintNumber } from "@/lib/printNumber";
 import { printMemo } from "@/lib/memoPrint";
-import { classifyMemo, memoClassificationHasPrice } from "@shared/memoClassification";
+import { classifyMemo, memoClassificationHasPrice, memoDocumentTitle } from "@shared/memoClassification";
 import { canEditMemo } from "@shared/memoEditWindow";
 import {
   ArrowRight,
@@ -260,9 +260,17 @@ export default function MemoDetailsPage({ byNumber = false }: MemoDetailsPagePro
                 <ReceiptText className="h-5 w-5" />
               </span>
               <div>
-                <p className="text-[11px] text-white/80">نظام المستودعات — مركز الحاسب</p>
+          
                 <h1 className="mt-0.5 text-xl font-extrabold">
-                  {inbound ? "مذكرة استلام وإدخال" : "مذكرة تسليم وإخراج"}
+                  <h1 className="mt-0.5 text-xl font-extrabold">
+  {classification === "purchase"
+    ? "مذكرة استلام"
+    : classification === "return"
+      ? "مذكرة إدخال"
+      : classification === "transfer"
+        ? "محضر تركيب وتنسيق"
+        : "مذكرة تسليم"}
+</h1>
                 </h1>
               </div>
             </div>
