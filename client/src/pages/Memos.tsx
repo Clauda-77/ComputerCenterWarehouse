@@ -551,7 +551,7 @@
 // //     setLines(
 // //       memo.items.map(item => ({
 // //         materialId: String(item.materialId),
-// //         quantity: String(item.quantity),
+// //         quantity: String(Number(item.quantity)),
 // //         unitPrice: item.unitPrice ? String(item.unitPrice) : "",
 // //         materialName: item.name,
 // //         materialUnit: item.unit,
@@ -2433,7 +2433,7 @@
 //     setLines(
 //       memo.items.map(item => ({
 //         materialId: String(item.materialId),
-//         quantity: String(item.quantity),
+//         quantity: String(Number(item.quantity)),
 //         unitPrice: item.unitPrice ? String(item.unitPrice) : "",
 //         materialName: item.name,
 //         materialUnit: item.unit,
@@ -4307,7 +4307,7 @@ export default function MemosPage({
     setLines(
       memo.items.map(item => ({
         materialId: String(item.materialId),
-        quantity: String(item.quantity),
+        quantity: String(Number(item.quantity)),
         unitPrice: item.unitPrice ? String(item.unitPrice) : "",
         materialName: item.name,
         materialUnit: item.unit,
@@ -4761,14 +4761,18 @@ export default function MemosPage({
                               <Input
                                 required
                                 type="number"
-                                min="0.001"
-                                step="0.001"
-                                inputMode="decimal"
+                                min="1"
+                                step="1"
+                                inputMode="numeric"
                                 className="h-8 w-28"
+                                onWheel={event => event.currentTarget.blur()}
+                                onKeyDown={event => {
+                                  if ([".", ",", "e", "E", "-", "+"].includes(event.key)) event.preventDefault();
+                                }}
                                 value={line.quantity}
                                 onChange={event =>
                                   updateLine(index, {
-                                    quantity: event.target.value,
+                                    quantity: event.target.value.replace(/\D.*$/, ""),
                                   })
                                 }
                               />
@@ -4780,6 +4784,7 @@ export default function MemosPage({
                                   min="0"
                                   step="0.01"
                                   className="h-8 w-28"
+                                  onWheel={event => event.currentTarget.blur()}
                                   value={line.unitPrice}
                                   onChange={event =>
                                     updateLine(index, {
@@ -5189,15 +5194,19 @@ export default function MemosPage({
                                     <Input
                                       required
                                       type="number"
-                                      min="0.001"
-                                      step="0.001"
-                                      inputMode="decimal"
+                                      min="1"
+                                      step="1"
+                                      inputMode="numeric"
                                       pattern="[0-9]*"
                                       className="h-8 w-28"
+                                      onWheel={event => event.currentTarget.blur()}
+                                      onKeyDown={event => {
+                                        if ([".", ",", "e", "E", "-", "+"].includes(event.key)) event.preventDefault();
+                                      }}
                                       value={line.quantity}
                                       onChange={event =>
                                         updateLine(index, {
-                                          quantity: event.target.value,
+                                          quantity: event.target.value.replace(/\D.*$/, ""),
                                         })
                                       }
                                     />
@@ -5214,6 +5223,7 @@ export default function MemosPage({
                                         min="0"
                                         step="0.01"
                                         className="h-8 w-28"
+                                        onWheel={event => event.currentTarget.blur()}
                                         value={line.unitPrice}
                                         onChange={event =>
                                           updateLine(index, {

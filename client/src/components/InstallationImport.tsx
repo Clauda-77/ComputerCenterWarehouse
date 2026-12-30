@@ -62,7 +62,7 @@ export default function InstallationImport() {
           <div key={index} className="flex items-center gap-2">
             <input className="h-9 flex-1 rounded border px-2" value={row.name} onChange={e => patch(index, { name: e.target.value })} />
             <span className="text-sm text-muted-foreground">منسقة</span>
-            <input type="number" min="0" className="h-9 w-24 rounded border px-2" value={row.quantity} onChange={e => patch(index, { quantity: Number(e.target.value) })} />
+            <input type="number" min="0" step="1" inputMode="numeric" className="h-9 w-24 rounded border px-2" value={row.quantity} onWheel={e => e.currentTarget.blur()} onKeyDown={e => { if ([".", ",", "e", "E", "-", "+"].includes(e.key)) e.preventDefault(); }} onChange={e => patch(index, { quantity: Math.trunc(Number(e.target.value)) })} />
           </div>
         ))}
         <Button disabled={!rows.some(row => row.quantity > 0) || save.isPending} onClick={submit}>
