@@ -650,3 +650,11 @@ export type InsertUser = typeof users.$inferInsert;
 
 export type InventoryCount = typeof inventoryCounts.$inferSelect;
 export type InventoryCountItem = typeof inventoryCountItems.$inferSelect;
+
+export const memoRemovedItems = mysqlTable("memoRemovedItems", {
+  id: int("id").autoincrement().primaryKey(),
+  memoId: int("memoId").notNull(),
+  materialId: int("materialId").notNull(),
+  quantity: decimal("quantity", { precision: 15, scale: 3 }).notNull(),
+  condition: varchar("itemCondition", { length: 16 }).notNull(),
+}, table => [index("memo_removed_items_memo_idx").on(table.memoId)]);

@@ -3761,6 +3761,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MemoPartyPicker } from "@/components/MemoPartyPicker";
 import { MemoQuickMaterialDialog } from "@/components/MemoQuickMaterialDialog";
+import RemovedItemsSection, { type RemovedItem } from "@/components/RemovedItemsSection";
 import ImportFromReceipt from "@/components/ImportFromReceipt";
 import InstallationImport from "@/components/InstallationImport";
 import IncomingTransferImport from "@/components/IncomingTransferImport";
@@ -3867,6 +3868,8 @@ export default function MemosPage({
     new Date().toISOString().slice(0, 10)
   );
   const [warehouseId, setWarehouseId] = useState("");
+  const [externalInstall, setExternalInstall] = useState(false);
+  const [removedItems, setRemovedItems] = useState<RemovedItem[]>([]);
   const [partyId, setPartyId] = useState("");
   const [destinationWarehouseId, setDestinationWarehouseId] = useState("");
   const [folderNumber, setFolderNumber] = useState("");
@@ -4114,6 +4117,8 @@ export default function MemosPage({
     );
     setPartyId("");
     setDestinationWarehouseId("");
+    setExternalInstall(false);
+    setRemovedItems([]);
     setFolderNumber("");
     setOrderNumber("");
     setOrderDate("");
@@ -4273,7 +4278,22 @@ export default function MemosPage({
     if (matchingMaterials.length > 0) return;
     openQuickMaterial();
   };
-  const priceAllowed = memoClassificationHasPrice(draftClassification);
+  const priceAllowed =
+    memoClassificationHasPrice(draftClassification) ||
+    (draftClassification === "transfer" && externalInstall);
+  const savedRemoved = trpc.memoImports.removedItems.useQuery(
+    { memoId: editTargetId ?? 0 },
+    { enabled: editTargetId !== null }
+  );
+  useEffect(() => {
+    if (editTargetId !== null && savedRemoved.data)
+      setRemovedItems(savedRemoved.data.map((item: { materialId: number; name: string; quantity: string; condition: string }) => ({
+        materialId: item.materialId,
+        name: item.name,
+        quantity: Number(item.quantity),
+        condition: item.condition === "تالف" ? "تالف" : "منسق",
+      })));
+  }, [editTargetId, savedRemoved.data]);
   const hasFinancialNumber =
     (inbound && !inboundEntry) ||
     (!inbound && draftClassification === "transfer");
@@ -4291,6 +4311,9 @@ export default function MemosPage({
     setPartyId(memo.partyId ? String(memo.partyId) : "");
     setDestinationWarehouseId(memo.destinationWarehouseId ? String(memo.destinationWarehouseId) : "");
     setMemoDate(new Date(memo.memoDate).toISOString().slice(0, 10));
+    setExternalInstall(
+      /تركيب خارجي/.test(memo.notes ?? "") || memo.items.some(item => Number(item.unitPrice) > 0)
+    );
     setFolderNumber(memo.folderNumber ?? "");
     setOrderNumber(memo.orderNumber ?? "");
     setOrderDate(
@@ -4456,8 +4479,13 @@ export default function MemosPage({
         ? new Date(`${invoiceDate}T00:00:00`)
         : undefined,
       referenceNumber: hasFinancialNumber ? normalizedFinancialNumber : undefined,
-      notes: `${memoClassificationLabel(draftClassification)} — ${memoClassificationDescription(draftClassification)}`,
+      notes: `${memoClassificationLabel(draftClassification)} — ${draftClassification === "transfer" ? (externalInstall ? "تركيب خارجي بسعر" : "تركيب داخلي بلا سعر") : memoClassificationDescription(draftClassification)}`,
       items,
+      // عند التعديل لا تُرسل قبل تحميل المحفوظ حتى لا تُمسح
+      removedItems:
+        draftClassification === "transfer" && (editTargetId === null || savedRemoved.isSuccess)
+          ? removedItems.map(({ name, ...item }) => item)
+          : undefined,
     };
     if (editTargetId !== null)
       updateMutation.mutate({ id: editTargetId, ...mutationInput });
@@ -5052,6 +5080,19 @@ export default function MemosPage({
                     </div>
                   ))}
                 </div>
+                {draftClassification === "transfer" && !inbound && (
+                  <div className="flex shrink-0 items-center gap-4 text-sm font-bold text-[#07518e]">
+                    <span>نوع التركيب:</span>
+                    <label className="flex items-center gap-1">
+                      <input type="radio" checked={!externalInstall} onChange={() => setExternalInstall(false)} />
+                      داخلي (بلا سعر)
+                    </label>
+                    <label className="flex items-center gap-1">
+                      <input type="radio" checked={externalInstall} onChange={() => setExternalInstall(true)} />
+                      خارجي (بسعر)
+                    </label>
+                  </div>
+                )}
                 {draftClassification === "transfer" && !inbound && editTargetId === null && (
                   <ImportFromReceipt
                     key={warehouseId}
@@ -5079,6 +5120,11 @@ export default function MemosPage({
                       })));
                     }}
                   />
+                )}
+                {draftClassification === "transfer" && !inbound && (
+                  <div className="shrink-0">
+                    <RemovedItemsSection key={String(editTargetId)} materials={materials} items={removedItems} onChange={setRemovedItems} />
+                  </div>
                 )}
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
                   <Badge className="border-0 bg-[#e9f8ff] px-3 py-1.5 text-[#07518e] hover:bg-[#e9f8ff]">

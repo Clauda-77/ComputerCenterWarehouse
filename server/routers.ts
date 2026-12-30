@@ -4319,6 +4319,13 @@ export const appRouter = router({
           referenceNumber: z.string().trim().max(128).optional(),
           memoDate: z.date(),
           notes: z.string().trim().max(5000).optional(),
+          removedItems: z
+            .array(z.object({
+              materialId: z.number().int().positive(),
+              quantity: z.number().positive(),
+              condition: z.enum(["منسق", "تالف"]),
+            }))
+            .optional(),
           items: z
             .array(
               z.object({
@@ -4399,6 +4406,13 @@ export const appRouter = router({
           referenceNumber: z.string().trim().max(128).optional(),
           memoDate: z.date(),
           notes: z.string().trim().max(5000).optional(),
+          removedItems: z
+            .array(z.object({
+              materialId: z.number().int().positive(),
+              quantity: z.number().positive(),
+              condition: z.enum(["منسق", "تالف"]),
+            }))
+            .optional(),
           items: z
             .array(
               z.object({
@@ -4474,6 +4488,9 @@ export const appRouter = router({
         await assertWarehouseAccess(ctx.user, input.warehouseId);
         return memoImportsDb.receiptItems(input.memoId, input.warehouseId);
       }),
+    removedItems: dataEntryProcedure
+      .input(z.object({ memoId: z.number().int().positive() }))
+      .query(({ input }) => memoImportsDb.removedItems(input.memoId)),
     installations: dataEntryProcedure.query(async ({ ctx }) => {
       const warehouseId = ctx.user.warehouseId;
       if (!warehouseId) return { allowed: false, total: 0, rows: [] };
@@ -4487,6 +4504,7 @@ export const appRouter = router({
           materialId: z.number().int().positive(),
           name: z.string().trim().min(1).max(480),
           quantity: z.number().positive(),
+          notes: z.string().max(40).optional(),
         })).min(1),
       }))
       .mutation(async ({ ctx, input }) => {
