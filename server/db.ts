@@ -3195,6 +3195,7 @@ import {
   inventoryBalances,
   materials,
   memoItems,
+  memoRemovedItems,
   memos,
   memoReconciliations,
   parties,
@@ -5432,6 +5433,7 @@ export async function createMemo(input: {
   memoDate: Date;
   notes?: string;
   createdBy: number;
+  removedItems?: { materialId: number; quantity: number; condition: string }[];
   items: Array<{
     materialId: number;
     quantity: number;
@@ -5658,6 +5660,8 @@ export async function createMemo(input: {
         createdBy: input.createdBy,
       });
     }
+    if (input.classification === "transfer" && input.removedItems?.length)
+      await saveRemovedItems(tx, memoId, input.removedItems);
     await writeAdminAudit(tx, {
       actorId: input.createdBy,
       action: "memo_created",
@@ -5758,6 +5762,7 @@ export async function updateMemo(input: {
   memoDate: Date;
   notes?: string;
   updatedBy: number;
+  removedItems?: { materialId: number; quantity: number; condition: string }[];
   items: Array<{
     materialId: number;
     quantity: number;
@@ -6000,6 +6005,7 @@ export async function updateMemo(input: {
       entityLabel: input.memoNumber.trim(),
       details: `تعديل المذكرة: تحديث الرأس واستبدال ${input.items.length} مادة.`,
     });
+    if (input.removedItems) await saveRemovedItems(tx, input.id, input.removedItems);
     return { success: true as const, id: input.id };
   });
   // إعادة الاستيراد بالكميات الجديدة إذا بقي المستودع المستلم نفسه
@@ -6503,6 +6509,7 @@ export async function deleteMemo(
         "لا يمكن حذف مذكرة مرحّلة أو معتمدة إلا بحساب مدير؛ الحذف لغير المدير متاح للمسودات فقط حفاظًا على سلامة الرصيد والسجل التاريخي."
       );
     await removeImportedEntries(tx, id, "%استيراد%");
+    await saveRemovedItems(tx, id, []);
     const movements = await tx
       .select()
       .from(stockMovements)
@@ -6689,3 +6696,8 @@ async function isTransportWarehouse(tx: any, warehouseId: number) {
   return row?.name.trim() === "مستودع النقل";
 }
 
+async function saveRemovedItems(tx: any, memoId: number, items: { materialId: number; quantity: number; condition: string }[]) {
+  await tx.delete(memoRemovedItems).where(eq(memoRemovedItems.memoId, memoId));
+  if (items.length)
+    await tx.insert(memoRemovedItems).values(items.map(item => ({ ...item, memoId, quantity: String(item.quantity) })));
+}

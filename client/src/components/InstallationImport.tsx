@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
 
-type Row = { materialId: number; name: string; quantity: number };
+type Row = { materialId: number; name: string; quantity: number; notes?: string };
 
 export default function InstallationImport() {
   const [memoId, setMemoId] = useState(0);
@@ -18,8 +18,8 @@ export default function InstallationImport() {
   const choose = (id: number) => {
     setMemoId(id);
     const memo = query.data.rows.find(row => row.id === id);
-    setRows((memo?.items ?? []).map((item: { materialId: number; name: string; quantity: string }) => ({
-      materialId: item.materialId, name: item.name, quantity: Number(item.quantity),
+    setRows((memo?.items ?? []).map((item: { materialId: number; name: string; quantity: string; notes: string | null }) => ({
+      materialId: item.materialId, name: item.name, quantity: Number(item.quantity), notes: item.notes === "منسق" || item.notes === "تالف" ? item.notes : undefined,
     })));
   };
   const patch = (index: number, value: Partial<Row>) =>

@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
-import { inventoryBalances, materials, memoItems, memos, stockMovements, warehouses } from "../drizzle/schema";
+import { inventoryBalances, materials, memoItems, memoRemovedItems, memos, stockMovements, warehouses } from "../drizzle/schema";
 import { getDb, getNextMemoSerialNumber, legacyMemoClassification } from "./db";
 
 export const SCRAP_WAREHOUSE = "مستودع المنسقات";
@@ -33,6 +33,28 @@ const itemsOf = (db: any, memoId: number) =>
     code: materials.code,
   }).from(memoItems).innerJoin(materials, eq(memoItems.materialId, materials.id))
     .where(eq(memoItems.memoId, memoId));
+
+// المواد المشالة المسجلة على محضر التركيب
+export const removedItemsOf = (db: any, memoId: number) =>
+  db.select({
+    materialId: memoRemovedItems.materialId,
+    quantity: memoRemovedItems.quantity,
+    condition: memoRemovedItems.condition,
+    name: materials.name,
+  }).from(memoRemovedItems).innerJoin(materials, eq(memoRemovedItems.materialId, materials.id))
+    .where(eq(memoRemovedItems.memoId, memoId));
+
+export async function removedItems(memoId: number) {
+  return removedItemsOf(await requireDb(), memoId);
+}
+
+// إذا سُجلت مواد مشالة فهي التي تُستورد، وإلا مواد المحضر
+const importableItems = async (db: any, memoId: number) => {
+  const removed = await removedItemsOf(db, memoId);
+  return removed.length
+    ? removed.map((item: any) => ({ ...item, notes: item.condition }))
+    : itemsOf(db, memoId);
+};
 
 async function listByClass(type: "inbound" | "outbound", classification: string, warehouseId?: number) {
   const db = await requireDb();
@@ -90,7 +112,7 @@ export async function listInstallations(scrapWarehouseId: number) {
     allowed: true,
     total: pending.length,
     rows: await Promise.all(pending.slice(0, 30)
-      .map(async row => ({ ...row, items: await itemsOf(db, row.id) }))),
+      .map(async row => ({ ...row, items: await importableItems(db, row.id) }))),
   };
 }
 
@@ -98,7 +120,7 @@ export async function importInstallation(input: {
   sourceMemoId: number;
   warehouseId: number;
   createdBy: number;
-  items: { materialId: number; name: string; quantity: number }[];
+  items: { materialId: number; name: string; quantity: number; notes?: string }[];
 }) {
   const db = await requireDb();
   return db.transaction(async tx => {
@@ -132,7 +154,7 @@ export async function importInstallation(input: {
     for (const item of input.items) {
       const materialId = await toScrapMaterial(tx, item.materialId, item.name);
       const quantity = String(item.quantity);
-      const [line] = await tx.insert(memoItems).values({ memoId, materialId, quantity });
+      const [line] = await tx.insert(memoItems).values({ memoId, materialId, quantity, notes: item.notes });
       const [balance] = await tx.select().from(inventoryBalances).where(and(
         eq(inventoryBalances.materialId, materialId),
         eq(inventoryBalances.warehouseId, input.warehouseId),
